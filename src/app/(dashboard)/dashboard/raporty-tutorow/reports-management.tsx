@@ -177,6 +177,46 @@ export function ReportsManagement({ reports, tutors = [], adminId }: ReportsMana
     a.click()
   }
 
+  const handleExportMonthDetails = () => {
+    if (reminderMonthNumber === null) {
+      toast.error('Wybierz konkretny miesiąc, aby wyeksportować szczegóły.')
+      return
+    }
+
+    const monthReports = reports
+      .filter((r) => r.month === reminderMonthNumber && r.year === reminderYear)
+      .sort((a, b) => a.profiles.full_name.localeCompare(b.profiles.full_name, 'pl'))
+
+    if (monthReports.length === 0) {
+      toast.error('Brak raportów do eksportu w wybranym miesiącu.')
+      return
+    }
+
+    const blocks = monthReports.map((report) => {
+      const entries = [...report.monthly_report_entries].sort((a, b) => {
+        const nameA = `${a.students.last_name} ${a.students.first_name}`
+        const nameB = `${b.students.last_name} ${b.students.first_name}`
+        return nameA.localeCompare(nameB, 'pl')
+      })
+
+      const studentLines = entries.map(
+        (entry) =>
+          `${entry.students.first_name} ${entry.students.last_name} - ${formatHours(entry.hours)}`
+      )
+
+      return `${report.profiles.full_name}:\n${studentLines.join('\n')}`
+    })
+
+    const text = blocks.join('\n\n') + '\n'
+    const blob = new Blob(['\uFEFF' + text], { type: 'text/plain;charset=utf-8;' })
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `raporty-tutorow_${reminderMonthNumber}-${reminderYear}.txt`
+    a.click()
+    window.URL.revokeObjectURL(url)
+  }
+
   // Znajdź tutorów bez złożonego raportu za wybrany okres
   const tutorsWithoutReports = useMemo(() => {
     // Lista "Nie złożone" i przypomnienia mają sens tylko dla konkretnego miesiąca
@@ -350,6 +390,14 @@ export function ReportsManagement({ reports, tutors = [], adminId }: ReportsMana
             <Button variant="outline" onClick={handleExportCSV}>
               <IconDownload className="mr-2 h-4 w-4" />
               CSV
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExportMonthDetails}
+              disabled={reminderMonthNumber === null}
+            >
+              <IconDownload className="mr-2 h-4 w-4" />
+              Eksport miesiąca
             </Button>
           </div>
 

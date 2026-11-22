@@ -789,7 +789,13 @@ export function TutorDetailsView({
                           />
                         </TableCell>
                         <TableCell>{parentInfo.email}</TableCell>
-                        <TableCell>{parentInfo.phone || '-'}</TableCell>
+                        <TableCell>
+                          {parentInfo.phone?.trim() ? (
+                            parentInfo.phone
+                          ) : (
+                            <Badge variant="destructive">brak telefonu</Badge>
+                          )}
+                        </TableCell>
                         <TableCell>{renderStudentSubjects(student)}</TableCell>
                       </TableRow>
                     )

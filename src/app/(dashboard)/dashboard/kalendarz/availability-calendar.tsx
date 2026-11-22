@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -135,7 +135,7 @@ export function AvailabilityCalendar({ tutorId, initialAvailability, initialBook
     }
   }, [tutorId])
 
-  const handleSlotToggle = (day: DayOfWeek, startTime: string, endTime: string) => {
+  const handleSlotToggle = useCallback((day: DayOfWeek, startTime: string, endTime: string) => {
     // Ignoruj kliknięcia jeśli nie jesteśmy w trybie edycji
     if (!isEditing) {
       // w trybie podglądu – jeśli zajęty: zaproponuj anulowanie; jeśli dostępny: przypisz
@@ -201,7 +201,7 @@ export function AvailabilityCalendar({ tutorId, initialAvailability, initialBook
         ]
       }
     })
-  }
+  }, [isEditing, bookedSlots, slots])
 
   const handleSave = async () => {
     setLoading(true)

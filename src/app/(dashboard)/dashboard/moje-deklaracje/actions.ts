@@ -4,7 +4,7 @@ import { LABELS } from '@/lib/labels/reports-declarations'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createNotification } from '@/lib/actions/notifications'
-import { startOfMonth, endOfMonth, eachDayOfInterval, getDay, format } from 'date-fns'
+import { startOfMonth, endOfMonth, eachDayOfInterval, getDay, format } from '@/lib/date-fns'
 
 export type DeclarationStatus = 'draft' | 'submitted' | 'approved'
 

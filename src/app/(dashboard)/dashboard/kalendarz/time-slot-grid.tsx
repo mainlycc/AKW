@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import { DayColumn } from './day-column'
 import type { TimeSlot, DayOfWeek } from '@/lib/types/availability.types'
 import type { BookedSlot } from '@/lib/types/booked-slots.types'
@@ -13,36 +14,55 @@ interface TimeSlotGridProps {
   bookedSlots?: BookedSlot[]
 }
 
-export function TimeSlotGrid({ slots, isEditing = true, onSlotToggle, bookedSlots = [] }: TimeSlotGridProps) {
-  const days: DayOfWeek[] = [1, 2, 3, 4, 5, 6, 7]
+const DAYS: DayOfWeek[] = [1, 2, 3, 4, 5, 6, 7]
 
-  // Generuj wszystkie możliwe sloty czasowe
-  const generateTimeSlots = (day: DayOfWeek) => {
-    const isWeekend = day === 6 || day === 7
-    const startHour = isWeekend ? 8 : 13
-    const endHour = isWeekend ? 21 : 21
+function generateTimeSlotsForDay(day: DayOfWeek) {
+  const isWeekend = day === 6 || day === 7
+  const startHour = isWeekend ? 8 : 13
+  const endHour = 21
+  const timeSlots: { start: string; end: string }[] = []
 
-    const timeSlots: { start: string; end: string }[] = []
-    
-    for (let hour = startHour; hour < endHour; hour++) {
-      timeSlots.push({
-        start: `${hour.toString().padStart(2, '0')}:00`,
-        end: `${(hour + 1).toString().padStart(2, '0')}:00`,
-      })
-    }
-
-    return timeSlots
+  for (let hour = startHour; hour < endHour; hour++) {
+    timeSlots.push({
+      start: `${hour.toString().padStart(2, '0')}:00`,
+      end: `${(hour + 1).toString().padStart(2, '0')}:00`,
+    })
   }
+
+  return timeSlots
+}
+
+const TIME_SLOTS_BY_DAY: Record<DayOfWeek, { start: string; end: string }[]> = {
+  1: generateTimeSlotsForDay(1),
+  2: generateTimeSlotsForDay(2),
+  3: generateTimeSlotsForDay(3),
+  4: generateTimeSlotsForDay(4),
+  5: generateTimeSlotsForDay(5),
+  6: generateTimeSlotsForDay(6),
+  7: generateTimeSlotsForDay(7),
+}
+
+const HOURS = Array.from({ length: 13 }, (_, idx) => 8 + idx)
+
+export function TimeSlotGrid({ slots, isEditing = true, onSlotToggle, bookedSlots = [] }: TimeSlotGridProps) {
+  const slotsByKey = useMemo(() => {
+    const map = new Map<string, TimeSlot>()
+    for (const s of slots) {
+      const start = s.startTime.substring(0, 5)
+      const end = s.endTime.substring(0, 5)
+      map.set(`${s.day}-${start}-${end}`, s)
+    }
+    return map
+  }, [slots])
 
   return (
     <div className="w-full">
       <div className="w-full">
-        {/* Nagłówki dni */}
         <div className="grid grid-cols-8 gap-0.5 mb-2 w-full">
           <div className="text-xs font-medium text-muted-foreground p-1.5 text-right">
             Czas
           </div>
-          {days.map((day) => (
+          {DAYS.map((day) => (
             <div key={day} className="text-center p-1.5">
               <div className="text-xs font-medium">{DAY_NAMES_SHORT[day]}</div>
               <div className="text-[10px] text-muted-foreground">
@@ -52,50 +72,37 @@ export function TimeSlotGrid({ slots, isEditing = true, onSlotToggle, bookedSlot
           ))}
         </div>
 
-        {/* Siatka slotów */}
         <div className="space-y-0.5 w-full py-1">
-          {/* godziny 8:00–21:00 jako wiersze siatki */}
-          {Array.from({ length: 13 }, (_, idx) => 8 + idx).map((hour) => {
+          {HOURS.map((hour) => {
             const rowStart = `${hour.toString().padStart(2, '0')}:00`
-            const rowEnd = `${(hour + 1).toString().padStart(2, '0')}:00`
 
             return (
               <div key={rowStart} className="grid grid-cols-8 gap-0.5 w-full">
-                {/* Kolumna z czasem */}
                 <div className="flex items-center justify-end pr-1.5 text-xs text-muted-foreground">
                   {rowStart}
                 </div>
-                
-                {/* Kolumny dla każdego dnia */}
-                {days.map((day) => {
-                  const dayTimeSlots = generateTimeSlots(day)
+
+                {DAYS.map((day) => {
+                  const dayTimeSlots = TIME_SLOTS_BY_DAY[day]
                   const currentSlot = dayTimeSlots.find((s) => s.start === rowStart)
-                  
+
                   if (!currentSlot) {
-                    // Poza godzinami pracy dla tego dnia
                     return (
-                      <div 
-                        key={`${day}-${rowStart}`} 
+                      <div
+                        key={`${day}-${rowStart}`}
                         className="h-6 bg-muted/30 rounded cursor-not-allowed"
                         title="Poza godzinami pracy"
                       />
                     )
                   }
 
-                  // Normalizuj czas do formatu HH:MM (usuń sekundy jeśli są)
-                  const normalizeTime = (time: string) => time.substring(0, 5)
-                  
-                  const existingSlot = slots.find(
-                    (s) =>
-                      s.day === day &&
-                      normalizeTime(s.startTime) === currentSlot.start &&
-                      normalizeTime(s.endTime) === currentSlot.end
+                  const existingSlot = slotsByKey.get(
+                    `${day}-${currentSlot.start}-${currentSlot.end}`
                   )
-
                   const isAvailable = existingSlot?.isAvailable ?? false
 
-                  const bookedAtSlot = bookedSlots.filter(
-                    (b) => slotMatchesWeekdayTime(b, day, currentSlot.start)
+                  const bookedAtSlot = bookedSlots.filter((b) =>
+                    slotMatchesWeekdayTime(b, day, currentSlot.start)
                   )
                   const isBooked = bookedAtSlot.length > 0
                   const matched = bookedAtSlot[0]
@@ -141,7 +148,6 @@ export function TimeSlotGrid({ slots, isEditing = true, onSlotToggle, bookedSlot
           })}
         </div>
 
-        {/* Legenda */}
         <div className="flex items-center gap-4 mt-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 bg-green-500/20 border-2 border-green-500 rounded" />
@@ -168,4 +174,3 @@ export function TimeSlotGrid({ slots, isEditing = true, onSlotToggle, bookedSlot
     </div>
   )
 }
-

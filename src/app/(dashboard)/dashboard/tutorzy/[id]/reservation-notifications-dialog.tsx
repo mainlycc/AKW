@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
-import { format, parseISO } from 'date-fns'
+import { format, parseISO } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import {
   Dialog,

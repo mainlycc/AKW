@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useMemo, useEffect, useTransition } from "react"
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, getDay } from "date-fns"
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, getDay } from "@/lib/date-fns"
 import { pl } from "date-fns/locale"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -38,6 +38,8 @@ interface Session {
 interface LessonsCalendarProps {
   sessions: Session[]
   isAdmin?: boolean
+  /** Precomputed tutor:student keys with at least one completed lesson */
+  completedPairKeys?: string[]
 }
 
 type StatusFilter = SessionStatus | 'all'
@@ -53,7 +55,11 @@ function tutorStudentKey(tutorId: string, studentId: string) {
   return `${tutorId}:${studentId}`
 }
 
-export function LessonsCalendar({ sessions, isAdmin = false }: LessonsCalendarProps) {
+export function LessonsCalendar({
+  sessions,
+  isAdmin = false,
+  completedPairKeys,
+}: LessonsCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState<Date | null>(null)
   const [selectedSessions, setSelectedSessions] = useState<Session[]>([])
@@ -67,13 +73,16 @@ export function LessonsCalendar({ sessions, isAdmin = false }: LessonsCalendarPr
 
   /** Pary tutor–uczeń, które mają już choć jedną odbytą lekcję */
   const pairsWithCompletedLesson = useMemo(() => {
+    if (completedPairKeys && completedPairKeys.length > 0) {
+      return new Set(completedPairKeys)
+    }
     const set = new Set<string>()
     for (const session of sessions) {
       if (session.status !== 'completed') continue
       set.add(tutorStudentKey(session.profiles.id, session.students.id))
     }
     return set
-  }, [sessions])
+  }, [sessions, completedPairKeys])
 
   const isFirstLessonSession = (session: Session) => {
     if (session.status !== 'scheduled') return false

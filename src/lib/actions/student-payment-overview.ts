@@ -126,24 +126,29 @@ async function collectPeriodsFromReports(
   supabase: Awaited<ReturnType<typeof createClient>>,
   mergedIds: string[]
 ): Promise<Array<{ month: number; year: number }>> {
-  const { data: reports } = await supabase
-    .from('monthly_reports')
+  if (mergedIds.length === 0) return []
+
+  const { data: entries } = await supabase
+    .from('monthly_report_entries')
     .select(
       `
-      month,
-      year,
-      monthly_report_entries ( student_id )
+      student_id,
+      monthly_reports!inner (
+        month,
+        year,
+        status
+      )
     `
     )
-    .in('status', ['approved', 'paid'])
+    .in('student_id', mergedIds)
+    .in('monthly_reports.status', ['approved', 'paid'])
 
   const periods = new Set<string>()
-  for (const report of reports || []) {
-    const entries = report.monthly_report_entries || []
-    const hasStudent = entries.some(
-      (e: { student_id: string }) => mergedIds.includes(e.student_id)
-    )
-    if (hasStudent) {
+  for (const entry of entries || []) {
+    const report = Array.isArray(entry.monthly_reports)
+      ? entry.monthly_reports[0]
+      : entry.monthly_reports
+    if (report?.month && report?.year) {
       periods.add(periodKey(report.month, report.year))
     }
   }
@@ -158,24 +163,29 @@ async function collectPeriodsFromDeclarations(
   supabase: Awaited<ReturnType<typeof createClient>>,
   mergedIds: string[]
 ): Promise<Array<{ month: number; year: number }>> {
-  const { data: declarations } = await supabase
-    .from('monthly_declarations')
+  if (mergedIds.length === 0) return []
+
+  const { data: entries } = await supabase
+    .from('monthly_declaration_entries')
     .select(
       `
-      month,
-      year,
-      monthly_declaration_entries ( student_id )
+      student_id,
+      monthly_declarations!inner (
+        month,
+        year,
+        status
+      )
     `
     )
-    .in('status', ['submitted', 'approved'])
+    .in('student_id', mergedIds)
+    .in('monthly_declarations.status', ['submitted', 'approved'])
 
   const periods = new Set<string>()
-  for (const declaration of declarations || []) {
-    const entries = declaration.monthly_declaration_entries || []
-    const hasStudent = entries.some(
-      (e: { student_id: string }) => mergedIds.includes(e.student_id)
-    )
-    if (hasStudent) {
+  for (const entry of entries || []) {
+    const declaration = Array.isArray(entry.monthly_declarations)
+      ? entry.monthly_declarations[0]
+      : entry.monthly_declarations
+    if (declaration?.month && declaration?.year) {
       periods.add(periodKey(declaration.month, declaration.year))
     }
   }
@@ -194,16 +204,26 @@ async function buildPeriodSummaries(
   lastName: string
 ): Promise<StudentBillingPeriodSummary[]> {
   const summaries: StudentBillingPeriodSummary[] = []
+  const CONCURRENCY = 3
 
-  for (const { month, year } of periods) {
-    try {
-      const billings = await fetchBillings(month, year)
-      const match = findBillingForStudent(billings, mergedIds, firstName, lastName)
+  for (let i = 0; i < periods.length; i += CONCURRENCY) {
+    const chunk = periods.slice(i, i + CONCURRENCY)
+    const results = await Promise.all(
+      chunk.map(async ({ month, year }) => {
+        try {
+          const billings = await fetchBillings(month, year)
+          return findBillingForStudent(billings, mergedIds, firstName, lastName)
+        } catch (error) {
+          console.error(`Error building period summary for ${month}/${year}:`, error)
+          return null
+        }
+      })
+    )
+
+    for (const match of results) {
       if (match && ((match.hours_this_month || 0) > 0 || match.total_due > 0)) {
         summaries.push(billingToSummary(match))
       }
-    } catch (error) {
-      console.error(`Error building period summary for ${month}/${year}:`, error)
     }
   }
 

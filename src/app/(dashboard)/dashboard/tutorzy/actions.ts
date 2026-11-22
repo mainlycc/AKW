@@ -234,6 +234,21 @@ export async function deleteTutor(
   }
 }
 
+/** One client round-trip for bulk tutor deletes. */
+export async function deleteTutors(
+  ids: string[]
+): Promise<{ success: boolean; deletedIds: string[]; error?: string }> {
+  const deletedIds: string[] = []
+  for (const id of ids) {
+    const result = await deleteTutor(id)
+    if (!result.success) {
+      return { success: false, deletedIds, error: result.error }
+    }
+    deletedIds.push(id)
+  }
+  return { success: true, deletedIds }
+}
+
 export async function setTutorsPublicBookingEnabled(params: {
   tutorIds: string[]
   enabled: boolean

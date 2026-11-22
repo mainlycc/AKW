@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
-import { addDays, format, getISODay, parseISO, subDays } from 'date-fns'
+import { addDays, format, getISODay, parseISO, subDays } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import { toast } from 'sonner'
 

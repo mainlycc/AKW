@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import {
   Table,
@@ -13,13 +14,27 @@ import {
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { GroupMessageDialog } from "./group-message-dialog"
-import { deleteTutor, setTutorsPublicBookingEnabled } from "./actions"
-import { Badge } from "@/components/ui/badge"
+import { deleteTutors, setTutorsPublicBookingEnabled } from "./actions"
 import { IconTrash, IconMail, IconSearch, IconX, IconCheck } from "@tabler/icons-react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { TableSelectionBar } from "@/components/table-selection-bar"
 import { formatHours } from "@/lib/utils"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
+
+const GroupMessageDialog = dynamic(
+  () => import("./group-message-dialog").then((m) => m.GroupMessageDialog),
+  { ssr: false }
+)
+
+const ITEMS_PER_PAGE = 50
 
 interface TutorWithStats {
   id: string
@@ -67,10 +82,15 @@ export function TutorsTable({ tutors, tutorSubjects, defaultTutorRate = null }: 
     onConfirm: () => void
   }>({ title: '', description: '', confirmText: 'OK', onConfirm: () => {} })
   const [groupMessageDialogOpen, setGroupMessageDialogOpen] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
 
   useEffect(() => {
     setVisibleTutors(tutors.filter((t) => !removedIdsRef.current.has(t.id)))
   }, [tutors])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search])
 
   const removeTutorsFromUi = (ids: Set<string>) => {
     ids.forEach((id) => removedIdsRef.current.add(id))
@@ -82,27 +102,32 @@ export function TutorsTable({ tutors, tutorSubjects, defaultTutorRate = null }: 
     })
   }
 
-  const filteredTutors = visibleTutors.filter((tutor) => {
-    if (!search.trim()) return true
-    
-    const searchLower = search.toLowerCase().trim()
-    const fullNameLower = tutor.full_name.toLowerCase()
-    const emailLower = tutor.email.toLowerCase()
-    
-    // Wyszukiwanie po pełnym imieniu i nazwisku
-    if (fullNameLower.includes(searchLower) || emailLower.includes(searchLower)) {
-      return true
-    }
-    
-    // Wyszukiwanie po osobnych słowach (imię lub nazwisko)
-    const nameWords = fullNameLower.split(/\s+/)
-    const searchWords = searchLower.split(/\s+/)
-    
-    // Sprawdź czy wszystkie słowa z wyszukiwania znajdują się w imieniu/nazwisku
-    return searchWords.every(word => 
-      nameWords.some(nameWord => nameWord.includes(word))
-    )
-  })
+  const filteredTutors = useMemo(() => {
+    return visibleTutors.filter((tutor) => {
+      if (!search.trim()) return true
+
+      const searchLower = search.toLowerCase().trim()
+      const fullNameLower = tutor.full_name.toLowerCase()
+      const emailLower = tutor.email.toLowerCase()
+
+      if (fullNameLower.includes(searchLower) || emailLower.includes(searchLower)) {
+        return true
+      }
+
+      const nameWords = fullNameLower.split(/\s+/)
+      const searchWords = searchLower.split(/\s+/)
+
+      return searchWords.every((word) =>
+        nameWords.some((nameWord) => nameWord.includes(word))
+      )
+    })
+  }, [visibleTutors, search])
+
+  const totalPages = Math.ceil(filteredTutors.length / ITEMS_PER_PAGE)
+  const paginatedTutors = filteredTutors.slice(
+    (currentPage - 1) * ITEMS_PER_PAGE,
+    currentPage * ITEMS_PER_PAGE
+  )
 
   const handleRowClick = (tutor: TutorWithStats) => {
     router.push(`/dashboard/tutorzy/${tutor.id}`)
@@ -118,30 +143,19 @@ export function TutorsTable({ tutors, tutorSubjects, defaultTutorRate = null }: 
       description: `Czy na pewno chcesz usunąć ${count} ${count === 1 ? 'tutora' : 'tutorów'}?`,
       confirmText: 'Usuń',
       onConfirm: async () => {
-        const deletedIds = new Set<string>()
         try {
-          for (const id of idsToDelete) {
-            const result = await deleteTutor(id)
-            if (!result.success) {
-              if (deletedIds.size > 0) {
-                removeTutorsFromUi(deletedIds)
-                router.refresh()
-              }
-              alert(`Wystąpił błąd podczas usuwania tutorów: ${result.error ?? 'Nieznany błąd'}`)
-              return
-            }
-            deletedIds.add(id)
-          }
-
-          removeTutorsFromUi(deletedIds)
-          setConfirmDialogOpen(false)
-          router.refresh()
-        } catch (error) {
-          console.error('Błąd podczas usuwania tutorów:', error)
-          if (deletedIds.size > 0) {
-            removeTutorsFromUi(deletedIds)
+          const result = await deleteTutors(idsToDelete)
+          if (result.deletedIds.length > 0) {
+            removeTutorsFromUi(new Set(result.deletedIds))
             router.refresh()
           }
+          if (!result.success) {
+            alert(`Wystąpił błąd podczas usuwania tutorów: ${result.error ?? 'Nieznany błąd'}`)
+            return
+          }
+          setConfirmDialogOpen(false)
+        } catch (error) {
+          console.error('Błąd podczas usuwania tutorów:', error)
           const errorMessage = error instanceof Error ? error.message : 'Nieznany błąd'
           alert(`Wystąpił błąd podczas usuwania tutorów: ${errorMessage}`)
         }
@@ -309,14 +323,14 @@ export function TutorsTable({ tutors, tutorSubjects, defaultTutorRate = null }: 
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredTutors.length === 0 ? (
+            {paginatedTutors.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="text-center text-muted-foreground">
                   Brak tutorów do wyświetlenia
                 </TableCell>
               </TableRow>
             ) : (
-              filteredTutors.map((tutor) => (
+              paginatedTutors.map((tutor) => (
                 <TableRow 
                   key={tutor.id}
                   className="cursor-pointer hover:bg-muted/50"
@@ -370,11 +384,70 @@ export function TutorsTable({ tutors, tutorSubjects, defaultTutorRate = null }: 
         cancelText="Anuluj"
       />
 
-      <GroupMessageDialog
-        open={groupMessageDialogOpen}
-        onOpenChange={setGroupMessageDialogOpen}
-        selectedTutors={selectedTutors}
-      />
+      {filteredTutors.length > 0 && totalPages > 1 && (
+        <Pagination>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (currentPage > 1) setCurrentPage(currentPage - 1)
+                }}
+                className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+              />
+            </PaginationItem>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+              if (
+                page === 1 ||
+                page === totalPages ||
+                (page >= currentPage - 1 && page <= currentPage + 1)
+              ) {
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationLink
+                      href="#"
+                      isActive={currentPage === page}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        setCurrentPage(page)
+                      }}
+                    >
+                      {page}
+                    </PaginationLink>
+                  </PaginationItem>
+                )
+              }
+              if (page === currentPage - 2 || page === currentPage + 2) {
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationEllipsis />
+                  </PaginationItem>
+                )
+              }
+              return null
+            })}
+            <PaginationItem>
+              <PaginationNext
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (currentPage < totalPages) setCurrentPage(currentPage + 1)
+                }}
+                className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      )}
+
+      {groupMessageDialogOpen ? (
+        <GroupMessageDialog
+          open={groupMessageDialogOpen}
+          onOpenChange={setGroupMessageDialogOpen}
+          selectedTutors={selectedTutors}
+        />
+      ) : null}
     </div>
   )
 }

@@ -7,7 +7,7 @@ import { createNotification } from '@/lib/actions/notifications'
 import { createConfirmedBookingResources, cancelConfirmedBookingResources } from '@/lib/actions/public-booking'
 import { sendFinalBookingConfirmationEmail, sendTutorNewStudentBookingEmail } from '@/lib/email/send'
 import { sendBookingConfirmationSms } from '@/lib/sms/send'
-import { format, parseISO } from 'date-fns'
+import { format, parseISO } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import { SLOT_DURATION_MINUTES } from '@/lib/types/availability.types'
 
@@ -319,6 +319,19 @@ export async function deleteBooking(id: string) {
 
   revalidatePath('/dashboard/rezerwacje-publiczne')
   revalidatePath('/public/rezerwacje')
+}
+
+/** One client round-trip for bulk status updates (server loops with side-effects). */
+export async function updateBookingsStatus(bookingIds: string[], status: BookingStatus) {
+  for (const id of bookingIds) {
+    await updateBookingStatus(id, status)
+  }
+}
+
+export async function deleteBookings(ids: string[]) {
+  for (const id of ids) {
+    await deleteBooking(id)
+  }
 }
 
 

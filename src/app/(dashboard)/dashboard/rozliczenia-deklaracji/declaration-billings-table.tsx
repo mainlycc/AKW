@@ -28,8 +28,19 @@ import {
 } from '@/components/ui/select'
 import type { StudentBillingWithParent, BillingStatus } from '@/lib/actions/billing'
 import { useRouter } from 'next/navigation'
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { formatHours } from '@/lib/utils'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination'
+
+const ITEMS_PER_PAGE = 50
 import { sendPayUPaymentsAction } from './actions'
 import { previewPayUPaymentsAction } from './actions'
 import type { NotificationChannel } from '@/lib/types/notifications'
@@ -115,6 +126,11 @@ export function DeclarationBillingsTable({
   const [monthFilter, setMonthFilter] = useState<string>('all')
   const [sortField, setSortField] = useState<SortField>('month')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
+  const [currentPage, setCurrentPage] = useState(1)
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [search, monthFilter, sortField, sortDirection])
 
   // Gather unique month/year combinations from billings
   const availableMonths = useMemo(() => {
@@ -237,6 +253,12 @@ export function DeclarationBillingsTable({
 
     return result
   }, [billings, search, monthFilter, sortField, sortDirection])
+
+  const totalPages = Math.ceil(filteredBillings.length / ITEMS_PER_PAGE)
+  const paginatedBillings = filteredBillings.slice(
+    (currentPage - 1) * ITEMS_PER_PAGE,
+    currentPage * ITEMS_PER_PAGE
+  )
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -538,14 +560,14 @@ export function DeclarationBillingsTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredBillings.length === 0 ? (
+            {paginatedBillings.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={12} className="text-center text-muted-foreground">
                   Brak rozliczeń do wyświetlenia
                 </TableCell>
               </TableRow>
             ) : (
-              filteredBillings.map((billing) => {
+              paginatedBillings.map((billing) => {
                 const hourlyRate = billing.hours && billing.hours > 0
                   ? (billing.total_due || 0) / billing.hours
                   : 0
@@ -686,6 +708,63 @@ export function DeclarationBillingsTable({
           </TableBody>
         </Table>
       </div>
+
+      {filteredBillings.length > 0 && totalPages > 1 && (
+        <Pagination>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (currentPage > 1) setCurrentPage(currentPage - 1)
+                }}
+                className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+              />
+            </PaginationItem>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+              if (
+                page === 1 ||
+                page === totalPages ||
+                (page >= currentPage - 1 && page <= currentPage + 1)
+              ) {
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationLink
+                      href="#"
+                      isActive={currentPage === page}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        setCurrentPage(page)
+                      }}
+                    >
+                      {page}
+                    </PaginationLink>
+                  </PaginationItem>
+                )
+              }
+              if (page === currentPage - 2 || page === currentPage + 2) {
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationEllipsis />
+                  </PaginationItem>
+                )
+              }
+              return null
+            })}
+            <PaginationItem>
+              <PaginationNext
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (currentPage < totalPages) setCurrentPage(currentPage + 1)
+                }}
+                className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      )}
 
       {/* PayU Payment Dialog */}
       <Dialog open={payuDialogOpen} onOpenChange={setPayuDialogOpen}>

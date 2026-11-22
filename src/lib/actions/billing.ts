@@ -434,10 +434,17 @@ export async function getStudentBillings(
     ? `${year + 1}-01-01`
     : `${year}-${String(month + 1).padStart(2, '0')}-01`
 
-  const { data: sessionsData } = await supabase
-    .from('tutoring_sessions')
-    .select(
-      `
+  // Lightweight total-hours query + month-scoped query with joins for tutors/categories
+  const [allSessionsRes, monthSessionsRes] = await Promise.all([
+    supabase
+      .from('tutoring_sessions')
+      .select('student_id, duration_minutes')
+      .in('student_id', studentIds)
+      .eq('status', 'completed'),
+    supabase
+      .from('tutoring_sessions')
+      .select(
+        `
       student_id,
       tutor_id,
       session_date,
@@ -458,9 +465,15 @@ export async function getStudentBillings(
         full_name
       )
     `
-    )
-    .in('student_id', studentIds)
-    .eq('status', 'completed')
+      )
+      .in('student_id', studentIds)
+      .eq('status', 'completed')
+      .gte('session_date', startDate)
+      .lt('session_date', endDate),
+  ])
+
+  const sessionsData = monthSessionsRes.data
+  const allSessionsData = allSessionsRes.data
 
   // Create maps for quick lookup
   const hoursThisMonthMap = new Map<string, number>()
@@ -499,23 +512,23 @@ export async function getStudentBillings(
     }
   }
 
-  // Then, process sessions to calculate hours and also add tutors from sessions
+  if (allSessionsData) {
+    for (const session of allSessionsData) {
+      const studentId = session.student_id
+      const hours = (session.duration_minutes || 0) / 60
+      const totalCurrent = totalHoursMap.get(studentId) || 0
+      totalHoursMap.set(studentId, totalCurrent + hours)
+    }
+  }
+
+  // Then, process month sessions for hours this month + supplemental tutors/categories
   if (sessionsData) {
     for (const session of sessionsData) {
       const studentId = session.student_id
       const hours = (session.duration_minutes || 0) / 60
-      const sessionDate = new Date(session.session_date || '')
-      const isThisMonth = sessionDate >= new Date(startDate) && sessionDate < new Date(endDate)
 
-      // Calculate hours this month - sum all hours from all tutors
-      if (isThisMonth) {
-        const current = hoursThisMonthMap.get(studentId) || 0
-        hoursThisMonthMap.set(studentId, current + hours)
-      }
-
-      // Calculate total hours - sum all hours from all tutors
-      const totalCurrent = totalHoursMap.get(studentId) || 0
-      totalHoursMap.set(studentId, totalCurrent + hours)
+      const current = hoursThisMonthMap.get(studentId) || 0
+      hoursThisMonthMap.set(studentId, current + hours)
 
       // Collect tutors from sessions (in case they're not in active assignments)
       if (session.tutor_id && session.profiles) {
@@ -705,24 +718,6 @@ export async function getStudentBillingsFromReports(
   year: number
 ): Promise<StudentBillingWithParent[]> {
   const supabase = await createClient()
-  
-  // Check user authentication and role for debugging
-  const { data: { user } } = await supabase.auth.getUser()
-  if (user) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id, role')
-      .eq('id', user.id)
-      .single()
-    console.log('[getStudentBillingsFromReports] User auth check:', {
-      userId: user.id,
-      userEmail: user.email,
-      profileRole: profile?.role,
-      hasProfile: !!profile,
-    })
-  } else {
-    console.warn('[getStudentBillingsFromReports] No authenticated user found!')
-  }
 
   // Validate month and year
   if (month < 1 || month > 12) {
@@ -734,6 +729,22 @@ export async function getStudentBillingsFromReports(
 
   if (!isBillingPeriodAllowed(month, year)) {
     return []
+  }
+
+  // Prefetch default rate once (avoid N+1 inside entry loop)
+  let cachedDefaultStudentRate = 50.0
+  {
+    const { data: setting } = await supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'default_student_rate')
+      .maybeSingle()
+    if (setting?.value) {
+      const parsedRate = parseFloat(setting.value)
+      if (!isNaN(parsedRate)) {
+        cachedDefaultStudentRate = parsedRate
+      }
+    }
   }
 
   // Get or create billing period
@@ -849,26 +860,9 @@ export async function getStudentBillingsFromReports(
       // NOTE: We do NOT store student_parents here - we'll fetch the latest parent data separately
       if (!studentDataMap.has(studentId)) {
         const student = Array.isArray(entry.students) ? entry.students[0] : entry.students
-        // Get default rate from system_settings if student doesn't have one
-        let defaultRate = 50.00 // fallback
-        if (!student?.hourly_rate) {
-          const { data: setting } = await supabase
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'default_student_rate')
-            .maybeSingle()
-          
-          if (setting?.value) {
-            const parsedRate = parseFloat(setting.value)
-            if (!isNaN(parsedRate)) {
-              defaultRate = parsedRate
-            }
-          }
-        }
-        
-        const hourlyRate = student?.hourly_rate 
-          ? parseFloat(student.hourly_rate.toString()) 
-          : defaultRate
+        const hourlyRate = student?.hourly_rate
+          ? parseFloat(student.hourly_rate.toString())
+          : cachedDefaultStudentRate
         
         studentDataMap.set(studentId, {
           first_name: student?.first_name || '',
@@ -2590,15 +2584,24 @@ export async function getAllStudentBillingsFromReports(): Promise<StudentBilling
     return b.month - a.month
   })
 
-  // Fetch billings for each period
+  // Fetch billings for each period with limited concurrency
   const allBillings: StudentBillingWithParent[] = []
+  const CONCURRENCY = 3
 
-  for (const period of periods) {
-    try {
-      const billings = await getStudentBillingsFromReports(period.month, period.year)
+  for (let i = 0; i < periods.length; i += CONCURRENCY) {
+    const chunk = periods.slice(i, i + CONCURRENCY)
+    const results = await Promise.all(
+      chunk.map(async (period) => {
+        try {
+          return await getStudentBillingsFromReports(period.month, period.year)
+        } catch (error) {
+          console.error(`Error fetching billings for ${period.month}/${period.year}:`, error)
+          return [] as StudentBillingWithParent[]
+        }
+      })
+    )
+    for (const billings of results) {
       allBillings.push(...billings)
-    } catch (error) {
-      console.error(`Error fetching billings for ${period.month}/${period.year}:`, error)
     }
   }
 

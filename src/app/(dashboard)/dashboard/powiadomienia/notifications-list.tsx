@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition, useEffect } from 'react'
-import { format } from 'date-fns'
+import { format } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import Link from 'next/link'
 import { IconCheck, IconChecks, IconTrash } from '@tabler/icons-react'

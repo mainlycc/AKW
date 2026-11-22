@@ -115,10 +115,12 @@ export class PayUClient {
     }
 
     // PayU OAuth endpoint - POST /pl/standard/user/oauth/authorize
-    const authUrl = 'https://secure.snd.payu.com/pl/standard/user/oauth/authorize'
-    console.log('PayU OAuth: Requesting token from:', authUrl)
-    console.log('PayU OAuth: Using clientId:', this.config.clientId)
-    
+    const authUrl = `${this.config.apiUrl}/pl/standard/user/oauth/authorize`
+    if (process.env.DEBUG_PAYU === '1') {
+      console.log('PayU OAuth: Requesting token from:', authUrl)
+      console.log('PayU OAuth: Using clientId:', this.config.clientId)
+    }
+
     const response = await fetch(authUrl, {
       method: 'POST',
       headers: {
@@ -156,9 +158,11 @@ export class PayUClient {
     }
 
     const expiresIn = data.expires_in || data.expiresIn || 3600
-    console.log('PayU OAuth: Token obtained successfully, expires in:', expiresIn)
+    if (process.env.DEBUG_PAYU === '1') {
+      console.log('PayU OAuth: Token obtained successfully, expires in:', expiresIn)
+    }
 
-    // Cache token
+    // Cache token on this singleton instance
     this.accessToken = token
     this.tokenExpiresAt = Date.now() + (expiresIn - 300) * 1000
 
@@ -217,11 +221,12 @@ export class PayUClient {
       notifyUrl: request.notifyUrl,
     }
 
-    const ordersUrl = 'https://secure.snd.payu.com/api/v2_1/orders'
-    console.log('PayU: Creating order at:', ordersUrl)
-    console.log('PayU: Using merchantPosId:', this.config.posId)
-    console.log('PayU: Request body:', JSON.stringify(requestBody, null, 2))
-    console.log('PayU: Token (first 20 chars):', token.substring(0, 20) + '...')
+    const ordersUrl = `${this.config.apiUrl}/api/v2_1/orders`
+    if (process.env.DEBUG_PAYU === '1') {
+      console.log('PayU: Creating order at:', ordersUrl)
+      console.log('PayU: Using merchantPosId:', this.config.posId)
+      console.log('PayU: Request body:', JSON.stringify(requestBody, null, 2))
+    }
 
     const response = await fetch(ordersUrl, {
       method: 'POST',
@@ -395,14 +400,21 @@ function extractOrderIdFromPayURedirect(redirectUrl: string): string | null {
   }
 }
 
+/** Module-level singleton so OAuth token cache survives across createPayUClient() calls. */
+let payuClientSingleton: PayUClient | null = null
+
 export function createPayUClient(): PayUClient {
+  if (payuClientSingleton) {
+    return payuClientSingleton
+  }
+
   const posId = process.env.PAYU_POS_ID
   const clientId = process.env.PAYU_CLIENT_ID
   const clientSecret = process.env.PAYU_CLIENT_SECRET
   const md5Key = process.env.PAYU_MD5_KEY
-  // Domyślnie sandbox PayU (zgodnie z Twoją notatką): https://secure.snd.payu.com
+  // Domyślnie sandbox PayU: https://secure.snd.payu.com
   // Produkcję ustawiasz przez PAYU_API_URL=https://secure.payu.com
-  const apiUrl = process.env.PAYU_API_URL || 'https://secure.snd.payu.com'
+  const apiUrl = (process.env.PAYU_API_URL || 'https://secure.snd.payu.com').replace(/\/$/, '')
 
   if (!posId) {
     throw new Error('PAYU_POS_ID is not set in environment variables')
@@ -420,11 +432,13 @@ export function createPayUClient(): PayUClient {
     throw new Error('PAYU_MD5_KEY is not set in environment variables')
   }
 
-  return new PayUClient({
+  payuClientSingleton = new PayUClient({
     posId,
     clientId,
     clientSecret,
     md5Key,
     apiUrl,
   })
+
+  return payuClientSingleton
 }

@@ -437,6 +437,17 @@ export async function deleteStudent(id: string) {
   revalidatePath('/dashboard/uczniowie')
 }
 
+export async function deleteStudents(ids: string[]) {
+  if (!ids.length) return
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('students').delete().in('id', ids)
+
+  if (error) throw error
+
+  revalidatePath('/dashboard/uczniowie')
+}
+
 export async function sendGroupMessage(
   selectedStudentIds: string[],
   message: string,

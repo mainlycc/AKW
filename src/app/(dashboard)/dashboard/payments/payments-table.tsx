@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import {
   Table,
   TableBody,
@@ -19,8 +20,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { IconEdit, IconDownload, IconPlus } from '@tabler/icons-react'
-import { PaymentDialog } from './payment-dialog'
 import { exportPaymentsToCSV, type PaymentFilters } from '@/lib/actions/payments'
+
+const PaymentDialog = dynamic(
+  () => import('./payment-dialog').then((m) => m.PaymentDialog),
+  { ssr: false }
+)
 import { toast } from 'sonner'
 import type { PaymentWithParent } from '@/lib/actions/payments'
 import {
@@ -125,7 +130,7 @@ export function PaymentsTable({
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
 
-  const studentOptions: StudentOption[] = (() => {
+  const studentOptions: StudentOption[] = useMemo(() => {
     const byNormalized = new Map<string, { label: string; ids: string[] }>()
 
     for (const s of students) {
@@ -163,42 +168,53 @@ export function PaymentsTable({
 
     options.sort((a, b) => a.label.localeCompare(b.label, 'pl', { sensitivity: 'base' }))
     return options
-  })()
+  }, [students])
 
   const isMergedStudentFilter = studentFilter.startsWith(MERGED_STUDENT_PREFIX)
   const mergedStudentNormalizedName = isMergedStudentFilter
     ? studentFilter.slice(MERGED_STUDENT_PREFIX.length)
     : null
 
-  const filteredPayments = payments.filter((payment) => {
-    if (studentFilter !== 'all') {
-      if (isMergedStudentFilter) {
-        const paymentNormalized = normalizeName(
-          payment.students.first_name,
-          payment.students.last_name
-        )
-        if (paymentNormalized !== mergedStudentNormalizedName) return false
-      } else if (payment.student_id !== studentFilter) {
+  const filteredPayments = useMemo(() => {
+    return payments.filter((payment) => {
+      if (studentFilter !== 'all') {
+        if (isMergedStudentFilter) {
+          const paymentNormalized = normalizeName(
+            payment.students.first_name,
+            payment.students.last_name
+          )
+          if (paymentNormalized !== mergedStudentNormalizedName) return false
+        } else if (payment.student_id !== studentFilter) {
+          return false
+        }
+      }
+      if (
+        parentFilter !== 'all' &&
+        payment.parent?.id !== parentFilter
+      ) {
         return false
       }
-    }
-    if (
-      parentFilter !== 'all' &&
-      payment.parent?.id !== parentFilter
-    ) {
-      return false
-    }
-    if (methodFilter !== 'all' && payment.payment_method !== methodFilter) {
-      return false
-    }
-    if (dateFrom && payment.payment_date < dateFrom) {
-      return false
-    }
-    if (dateTo && payment.payment_date > dateTo) {
-      return false
-    }
-    return true
-  })
+      if (methodFilter !== 'all' && payment.payment_method !== methodFilter) {
+        return false
+      }
+      if (dateFrom && payment.payment_date < dateFrom) {
+        return false
+      }
+      if (dateTo && payment.payment_date > dateTo) {
+        return false
+      }
+      return true
+    })
+  }, [
+    payments,
+    studentFilter,
+    isMergedStudentFilter,
+    mergedStudentNormalizedName,
+    parentFilter,
+    methodFilter,
+    dateFrom,
+    dateTo,
+  ])
 
   const totalPages = Math.ceil(filteredPayments.length / ITEMS_PER_PAGE)
   const paginatedPayments = filteredPayments.slice(
@@ -492,15 +508,17 @@ export function PaymentsTable({
         </Pagination>
       )}
 
-      <PaymentDialog
-        open={dialogOpen}
-        onClose={handleDialogClose}
-        payment={creatingPayment ? null : editingPayment}
-        students={students}
-        onSuccess={() => {
-          window.location.reload()
-        }}
-      />
+      {dialogOpen ? (
+        <PaymentDialog
+          open={dialogOpen}
+          onClose={handleDialogClose}
+          payment={creatingPayment ? null : editingPayment}
+          students={students}
+          onSuccess={() => {
+            window.location.reload()
+          }}
+        />
+      ) : null}
     </div>
   )
 }

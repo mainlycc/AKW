@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from "react"
+import dynamic from "next/dynamic"
 import {
   Table,
   TableBody,
@@ -14,10 +15,20 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Student } from "@/lib/types/database.types"
 import { SubjectBadge } from "@/components/subject-badge"
-import { StudentDialog } from "./student-dialog"
-import { GroupMessageDialog } from "./group-message-dialog"
-import { TutorGroupMessageDialog } from "./tutor-group-message-dialog"
-import { deleteStudent, mergeStudentsAction } from "./actions"
+import { deleteStudents, mergeStudentsAction } from "./actions"
+
+const StudentDialog = dynamic(
+  () => import("./student-dialog").then((m) => m.StudentDialog),
+  { ssr: false }
+)
+const GroupMessageDialog = dynamic(
+  () => import("./group-message-dialog").then((m) => m.GroupMessageDialog),
+  { ssr: false }
+)
+const TutorGroupMessageDialog = dynamic(
+  () => import("./tutor-group-message-dialog").then((m) => m.TutorGroupMessageDialog),
+  { ssr: false }
+)
 import { IconPlus, IconTrash, IconMail, IconArrowUp, IconArrowDown, IconArrowsSort } from "@tabler/icons-react"
 import { Input } from "@/components/ui/input"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -132,11 +143,14 @@ export function StudentsTable({
   const [mergePrimaryId, setMergePrimaryId] = useState<string>('')
   const [merging, setMerging] = useState(false)
 
-  const filteredStudents = students.filter(
-    (student) =>
-      student.first_name.toLowerCase().includes(search.toLowerCase()) ||
-      student.last_name.toLowerCase().includes(search.toLowerCase())
-  )
+  const filteredStudents = useMemo(() => {
+    const q = search.toLowerCase()
+    return students.filter(
+      (student) =>
+        student.first_name.toLowerCase().includes(q) ||
+        student.last_name.toLowerCase().includes(q)
+    )
+  }, [students, search])
 
   const filteredStudentIds = useMemo(
     () => new Set(filteredStudents.map((s) => s.id)),
@@ -149,59 +163,61 @@ export function StudentsTable({
   )
 
   // Sortowanie po przedmiotach lub tutorach
-  const sortedStudents = [...filteredStudents].sort((a, b) => {
-    if (sortBy === 'name') {
-      const nameA = `${a.last_name} ${a.first_name}`.toLowerCase()
-      const nameB = `${b.last_name} ${b.first_name}`.toLowerCase()
-      const comparison = nameA.localeCompare(nameB, 'pl', { sensitivity: 'base' })
-      return sortDirection === 'asc' ? comparison : -comparison
-    }
-    if (sortBy === 'subjects') {
-      const aSubjects = (a.student_subjects || [])
-        .map(ss => ss.subjects?.name || '')
-        .filter(Boolean)
-        .sort()
-        .join(', ')
+  const sortedStudents = useMemo(() => {
+    return [...filteredStudents].sort((a, b) => {
+      if (sortBy === 'name') {
+        const nameA = `${a.last_name} ${a.first_name}`.toLowerCase()
+        const nameB = `${b.last_name} ${b.first_name}`.toLowerCase()
+        const comparison = nameA.localeCompare(nameB, 'pl', { sensitivity: 'base' })
+        return sortDirection === 'asc' ? comparison : -comparison
+      }
+      if (sortBy === 'subjects') {
+        const aSubjects = (a.student_subjects || [])
+          .map(ss => ss.subjects?.name || '')
+          .filter(Boolean)
+          .sort()
+          .join(', ')
+        
+        const bSubjects = (b.student_subjects || [])
+          .map(ss => ss.subjects?.name || '')
+          .filter(Boolean)
+          .sort()
+          .join(', ')
+        
+        if (!aSubjects && !bSubjects) return 0
+        if (!aSubjects) return 1
+        if (!bSubjects) return -1
+        
+        const comparison = aSubjects.localeCompare(bSubjects, 'pl', { sensitivity: 'base' })
+        return sortDirection === 'asc' ? comparison : -comparison
+      }
       
-      const bSubjects = (b.student_subjects || [])
-        .map(ss => ss.subjects?.name || '')
-        .filter(Boolean)
-        .sort()
-        .join(', ')
+      if (sortBy === 'tutors') {
+        const aTutors = (a.student_assignments || [])
+          .filter(sa => sa.status === 'active' && sa.profiles)
+          .map(sa => sa.profiles?.full_name || '')
+          .filter(Boolean)
+          .sort()
+          .join(', ')
+        
+        const bTutors = (b.student_assignments || [])
+          .filter(sa => sa.status === 'active' && sa.profiles)
+          .map(sa => sa.profiles?.full_name || '')
+          .filter(Boolean)
+          .sort()
+          .join(', ')
+        
+        if (!aTutors && !bTutors) return 0
+        if (!aTutors) return 1
+        if (!bTutors) return -1
+        
+        const comparison = aTutors.localeCompare(bTutors, 'pl', { sensitivity: 'base' })
+        return sortDirection === 'asc' ? comparison : -comparison
+      }
       
-      if (!aSubjects && !bSubjects) return 0
-      if (!aSubjects) return 1
-      if (!bSubjects) return -1
-      
-      const comparison = aSubjects.localeCompare(bSubjects, 'pl', { sensitivity: 'base' })
-      return sortDirection === 'asc' ? comparison : -comparison
-    }
-    
-    if (sortBy === 'tutors') {
-      const aTutors = (a.student_assignments || [])
-        .filter(sa => sa.status === 'active' && sa.profiles)
-        .map(sa => sa.profiles?.full_name || '')
-        .filter(Boolean)
-        .sort()
-        .join(', ')
-      
-      const bTutors = (b.student_assignments || [])
-        .filter(sa => sa.status === 'active' && sa.profiles)
-        .map(sa => sa.profiles?.full_name || '')
-        .filter(Boolean)
-        .sort()
-        .join(', ')
-      
-      if (!aTutors && !bTutors) return 0
-      if (!aTutors) return 1
-      if (!bTutors) return -1
-      
-      const comparison = aTutors.localeCompare(bTutors, 'pl', { sensitivity: 'base' })
-      return sortDirection === 'asc' ? comparison : -comparison
-    }
-    
-    return 0
-  })
+      return 0
+    })
+  }, [filteredStudents, sortBy, sortDirection])
   const handleSortByName = () => {
     if (sortBy === 'name') {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
@@ -266,9 +282,7 @@ export function StudentsTable({
       title: 'Usuwanie uczniów',
       description: `Czy na pewno chcesz usunąć ${count} ${count === 1 ? 'ucznia' : 'uczniów'}?`,
       onConfirm: async () => {
-        for (const id of selectedIds) {
-          await deleteStudent(id)
-        }
+        await deleteStudents(Array.from(selectedIds))
         setSelectedIds(new Set())
       }
     })
@@ -732,25 +746,27 @@ export function StudentsTable({
         </Pagination>
       )}
 
-      <StudentDialog
-        open={dialogOpen}
-        onClose={handleDialogClose}
-        student={editingStudent}
-        studentParents={editingStudent?.student_parents}
-        studentNotes={editingStudent?.student_notes}
-        studentSubjects={editingStudent?.student_subjects?.map(ss => ss.subject_level_id)}
-        studentSubjectsDetail={editingStudent?.student_subjects}
-        studentAssignments={editingStudent?.student_assignments}
-        allParents={allParents}
-        allSubjects={allSubjects}
-        isTutor={isTutor}
-        isAdmin={isAdmin}
-        tutorId={tutorId}
-        defaultStudentRate={defaultStudentRate}
-        defaultStudentRatesByLevel={defaultStudentRatesByLevel}
-        tutorSubjectLevels={tutorSubjectLevels}
-        currentUserId={currentUserId}
-      />
+      {dialogOpen ? (
+        <StudentDialog
+          open={dialogOpen}
+          onClose={handleDialogClose}
+          student={editingStudent}
+          studentParents={editingStudent?.student_parents}
+          studentNotes={editingStudent?.student_notes}
+          studentSubjects={editingStudent?.student_subjects?.map(ss => ss.subject_level_id)}
+          studentSubjectsDetail={editingStudent?.student_subjects}
+          studentAssignments={editingStudent?.student_assignments}
+          allParents={allParents}
+          allSubjects={allSubjects}
+          isTutor={isTutor}
+          isAdmin={isAdmin}
+          tutorId={tutorId}
+          defaultStudentRate={defaultStudentRate}
+          defaultStudentRatesByLevel={defaultStudentRatesByLevel}
+          tutorSubjectLevels={tutorSubjectLevels}
+          currentUserId={currentUserId}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirmDialogOpen}
@@ -823,20 +839,21 @@ export function StudentsTable({
         </DialogContent>
       </Dialog>
 
-      {isTutor && tutorId ? (
+      {isTutor && tutorId && tutorGroupMessageDialogOpen ? (
         <TutorGroupMessageDialog
           open={tutorGroupMessageDialogOpen}
           onOpenChange={setTutorGroupMessageDialogOpen}
           tutorId={tutorId}
           studentsCount={students.length}
         />
-      ) : (
+      ) : null}
+      {!isTutor && groupMessageDialogOpen ? (
         <GroupMessageDialog
           open={groupMessageDialogOpen}
           onOpenChange={setGroupMessageDialogOpen}
           selectedStudents={selectedStudents}
         />
-      )}
+      ) : null}
     </div>
   )
 }

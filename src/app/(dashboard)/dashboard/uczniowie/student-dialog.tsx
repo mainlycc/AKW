@@ -34,7 +34,7 @@ import { createStudent, updateStudent, deleteStudent, createStudentWithAssignmen
 import { createStudentNote } from "@/lib/actions/student-notes"
 import { linkParentToStudentAction, unlinkParentFromStudentAction } from "./actions"
 import { IconTrash, IconPlus, IconChevronDown } from "@tabler/icons-react"
-import { format } from "date-fns"
+import { format } from "@/lib/date-fns"
 import { pl } from "date-fns/locale"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"

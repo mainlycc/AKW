@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { format } from 'date-fns'
+import { useMemo, useState, useTransition } from 'react'
+import { format } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import { toast } from 'sonner'
 
@@ -18,8 +18,19 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { IconTrash } from '@tabler/icons-react'
-import { updateBookingStatus, deleteBooking } from './actions'
+import { updateBookingsStatus, deleteBookings } from './actions'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '@/components/ui/pagination'
+
+const ITEMS_PER_PAGE = 50
 
 type BookingStatus = 'pending' | 'confirmed' | 'cancelled'
 
@@ -91,12 +102,14 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
   const [isPending, startTransition] = useTransition()
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [currentPage, setCurrentPage] = useState(1)
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [confirmDialogContent, setConfirmDialogContent] = useState<{ title: string; description: string; onConfirm: () => void }>({ title: '', description: '', onConfirm: () => {} })
 
-  const filteredBookings = bookings.filter(
-    (booking) => {
-      const searchLower = search.toLowerCase()
+  const filteredBookings = useMemo(() => {
+    if (!search.trim()) return bookings
+    const searchLower = search.toLowerCase()
+    return bookings.filter((booking) => {
       const studentLabel = booking.student
         ? `${booking.student.first_name} ${booking.student.last_name}`
         : `${booking.student_first_name} ${booking.student_last_name}`
@@ -104,7 +117,7 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
       const subjectLabel = booking.subject
         ? `${booking.subject.name}${booking.subject_level ? ` · ${booking.subject_level.level_name}` : ''}`
         : ''
-      
+
       return (
         studentLabel.toLowerCase().includes(searchLower) ||
         tutorName.toLowerCase().includes(searchLower) ||
@@ -112,7 +125,13 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
         booking.contact_email.toLowerCase().includes(searchLower) ||
         (booking.contact_phone?.toLowerCase().includes(searchLower) ?? false)
       )
-    }
+    })
+  }, [bookings, search])
+
+  const totalPages = Math.ceil(filteredBookings.length / ITEMS_PER_PAGE)
+  const paginatedBookings = filteredBookings.slice(
+    (currentPage - 1) * ITEMS_PER_PAGE,
+    currentPage * ITEMS_PER_PAGE
   )
 
   const selectedBookings = filteredBookings.filter((booking) => selectedIds.has(booking.id))
@@ -126,9 +145,10 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
 
     startTransition(async () => {
       try {
-        for (const booking of selectedPending) {
-          await updateBookingStatus(booking.id, 'confirmed')
-        }
+        await updateBookingsStatus(
+          selectedPending.map((b) => b.id),
+          'confirmed'
+        )
         setSelectedIds(new Set())
         toast.success(
           selectedPending.length === 1
@@ -147,9 +167,10 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
 
     startTransition(async () => {
       try {
-        for (const booking of selectedCancellable) {
-          await updateBookingStatus(booking.id, 'cancelled')
-        }
+        await updateBookingsStatus(
+          selectedCancellable.map((b) => b.id),
+          'cancelled'
+        )
         setSelectedIds(new Set())
         toast.success(
           selectedCancellable.length === 1
@@ -171,16 +192,14 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
       title: 'Usuwanie rezerwacji',
       description: `Czy na pewno chcesz usunąć ${count} ${count === 1 ? 'rezerwację' : 'rezerwacji'}?`,
       onConfirm: async () => {
-        for (const id of selectedIds) {
-          try {
-            await deleteBooking(id)
-          } catch (error) {
-            console.error('Error deleting booking:', error)
-            toast.error('Nie udało się usunąć niektórych rezerwacji.')
-          }
+        try {
+          await deleteBookings(Array.from(selectedIds))
+          setSelectedIds(new Set())
+          toast.success(`Usunięto ${count} ${count === 1 ? 'rezerwację' : 'rezerwacji'}.`)
+        } catch (error) {
+          console.error('Error deleting booking:', error)
+          toast.error('Nie udało się usunąć niektórych rezerwacji.')
         }
-        setSelectedIds(new Set())
-        toast.success(`Usunięto ${count} ${count === 1 ? 'rezerwację' : 'rezerwacji'}.`)
       }
     })
     setConfirmDialogOpen(true)
@@ -277,7 +296,7 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
               </TableCell>
             </TableRow>
           ) : (
-            filteredBookings.map((booking) => {
+            paginatedBookings.map((booking) => {
               const statusMeta = statusVariant[booking.status]
               const studentLabel = booking.student
                 ? `${booking.student.first_name} ${booking.student.last_name}`
@@ -327,6 +346,63 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
         </TableBody>
       </Table>
       </div>
+
+      {filteredBookings.length > 0 && totalPages > 1 && (
+        <Pagination>
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (currentPage > 1) setCurrentPage(currentPage - 1)
+                }}
+                className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+              />
+            </PaginationItem>
+            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => {
+              if (
+                page === 1 ||
+                page === totalPages ||
+                (page >= currentPage - 1 && page <= currentPage + 1)
+              ) {
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationLink
+                      href="#"
+                      isActive={currentPage === page}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        setCurrentPage(page)
+                      }}
+                    >
+                      {page}
+                    </PaginationLink>
+                  </PaginationItem>
+                )
+              }
+              if (page === currentPage - 2 || page === currentPage + 2) {
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationEllipsis />
+                  </PaginationItem>
+                )
+              }
+              return null
+            })}
+            <PaginationItem>
+              <PaginationNext
+                href="#"
+                onClick={(e) => {
+                  e.preventDefault()
+                  if (currentPage < totalPages) setCurrentPage(currentPage + 1)
+                }}
+                className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      )}
 
       <ConfirmDialog
         open={confirmDialogOpen}

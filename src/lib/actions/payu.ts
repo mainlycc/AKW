@@ -15,7 +15,7 @@ import { createConfirmedBookingResources } from '@/lib/actions/public-booking'
 import {
   ensurePublicBookingPaymentHistory,
 } from '@/lib/billing/public-booking-payment'
-import { format, parseISO } from 'date-fns'
+import { format, parseISO } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import {
   DAY_NAMES,

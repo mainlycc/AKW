@@ -2,12 +2,19 @@ import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { getUserProfile } from "@/lib/actions/auth"
 import { syncMissingSessionsForConfirmedPublicBookings } from "@/lib/actions/public-booking"
+import { shouldRunThrottled } from "@/lib/utils/request-throttle"
 import { redirect } from "next/navigation"
 import { LessonsCalendar } from "./lessons-calendar"
 import type { SessionStatus } from "@/lib/types/database.types"
 
 const SELECT_QUERY = `
-  *,
+  id,
+  session_date,
+  duration_minutes,
+  notes,
+  status,
+  tutor_id,
+  student_id,
   students!tutoring_sessions_student_id_fkey (
     id,
     first_name,
@@ -30,6 +37,8 @@ const SELECT_QUERY = `
   )
 `
 
+const SYNC_THROTTLE_MS = 15 * 60 * 1000
+
 export default async function LessonsCalendarPage() {
   const profile = await getUserProfile()
 
@@ -37,7 +46,6 @@ export default async function LessonsCalendarPage() {
     redirect("/login")
   }
 
-  // Admin i tutorzy mają dostęp
   const isAdmin = profile.role === 'admin'
   const isTutor = profile.role === 'tutor'
   
@@ -47,38 +55,37 @@ export default async function LessonsCalendarPage() {
 
   const supabase = await createClient()
 
-  // Uzupełnij brakujące lekcje z potwierdzonych rezerwacji publicznych
-  try {
-    const admin = createAdminClient()
-    await syncMissingSessionsForConfirmedPublicBookings(admin)
-  } catch (syncError) {
-    console.error('[kalendarz-lekcji] Sync public booking sessions failed:', syncError)
+  // Throttle expensive side-effects: still run, but at most once per 15 min per instance
+  if (shouldRunThrottled('kalendarz-lekcji:sync-generate', SYNC_THROTTLE_MS)) {
+    try {
+      const admin = createAdminClient()
+      await syncMissingSessionsForConfirmedPublicBookings(admin)
+    } catch (syncError) {
+      console.error('[kalendarz-lekcji] Sync public booking sessions failed:', syncError)
+    }
+
+    const today = new Date()
+    const startDate = today.toISOString().split('T')[0]
+    const futureDate = new Date(today)
+    futureDate.setMonth(futureDate.getMonth() + 3)
+    const endDate = futureDate.toISOString().split('T')[0]
+
+    await supabase.rpc('generate_sessions_for_all_booked_slots', {
+      p_start_date: startDate,
+      p_end_date: endDate,
+    })
   }
 
-  // Automatycznie dogeneruj sesje na przyszłe miesiące z booked_slots
-  // (trigger generuje sesje tylko na 3 miesiące od daty utworzenia slotu)
-  const today = new Date()
-  const startDate = today.toISOString().split('T')[0]
-  const futureDate = new Date(today)
-  futureDate.setMonth(futureDate.getMonth() + 3)
-  const endDate = futureDate.toISOString().split('T')[0]
-
-  await supabase.rpc('generate_sessions_for_all_booked_slots', {
-    p_start_date: startDate,
-    p_end_date: endDate,
-  })
-
-  // Zakres dat: 12 miesięcy wstecz + 6 miesięcy wprzód
+  // Visible window: ±3 months (calendar shows one month; navigation within window stays instant)
   const now = new Date()
   const rangeStart = new Date(now)
-  rangeStart.setMonth(rangeStart.getMonth() - 12)
+  rangeStart.setMonth(rangeStart.getMonth() - 3)
   const rangeEnd = new Date(now)
-  rangeEnd.setMonth(rangeEnd.getMonth() + 6)
+  rangeEnd.setMonth(rangeEnd.getMonth() + 3)
 
   const rangeStartISO = rangeStart.toISOString()
   const rangeEndISO = rangeEnd.toISOString()
 
-  // Pobierz WSZYSTKIE sesje z paginacją (Supabase ma twardy limit 1000 wierszy)
   const PAGE_SIZE = 1000
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const allRawSessions: any[] = []
@@ -108,14 +115,32 @@ export default async function LessonsCalendarPage() {
     if (data && data.length > 0) {
       allRawSessions.push(...data)
       from += PAGE_SIZE
-      // Jeśli dostaliśmy mniej niż PAGE_SIZE, to koniec
       hasMore = data.length === PAGE_SIZE
     } else {
       hasMore = false
     }
   }
 
-  // Przekształć sesje do oczekiwanego formatu
+  // Lightweight completed pairs for "first lesson" badges (outside ±3m window)
+  let completedPairsQuery = supabase
+    .from('tutoring_sessions')
+    .select('tutor_id, student_id')
+    .eq('status', 'completed')
+
+  if (isTutor) {
+    completedPairsQuery = completedPairsQuery.eq('tutor_id', profile.id)
+  }
+
+  const { data: completedPairs } = await completedPairsQuery
+
+  const completedPairKeys = Array.from(
+    new Set(
+      (completedPairs || [])
+        .filter((row) => row.tutor_id && row.student_id)
+        .map((row) => `${row.tutor_id}:${row.student_id}`)
+    )
+  )
+
   const sessions = allRawSessions.map((session: {
     id: string;
     session_date: string;
@@ -169,7 +194,11 @@ export default async function LessonsCalendarPage() {
 
   return (
     <div className="space-y-4">
-      <LessonsCalendar sessions={sessions} isAdmin={isAdmin} />
+      <LessonsCalendar
+        sessions={sessions}
+        isAdmin={isAdmin}
+        completedPairKeys={completedPairKeys}
+      />
     </div>
   )
 }

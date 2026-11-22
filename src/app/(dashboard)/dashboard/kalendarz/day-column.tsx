@@ -1,5 +1,6 @@
 'use client'
 
+import { memo } from 'react'
 import { cn } from '@/lib/utils'
 import type { DayOfWeek } from '@/lib/types/availability.types'
 
@@ -15,7 +16,7 @@ interface DayColumnProps {
   onToggle: (day: DayOfWeek, startTime: string, endTime: string) => void
 }
 
-export function DayColumn({
+function DayColumnComponent({
   day,
   startTime,
   endTime,
@@ -63,3 +64,5 @@ export function DayColumn({
     </button>
   )
 }
+
+export const DayColumn = memo(DayColumnComponent)

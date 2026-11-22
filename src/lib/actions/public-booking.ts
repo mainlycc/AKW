@@ -6,7 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import type { CalendarSlot, DayOfWeek } from '@/lib/types/availability.types'
 import { SLOT_DURATION_MINUTES } from '@/lib/types/availability.types'
 import { generateCalendarSlots } from '@/lib/utils/availability-helpers'
-import { addDays, format, parseISO } from 'date-fns'
+import { addDays, format, parseISO } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import { createNotification } from '@/lib/actions/notifications'
 import { getDefaultStudentRate } from '@/app/(dashboard)/dashboard/stawki/actions'
@@ -168,6 +168,56 @@ export interface GetTutorOpenSlotsParams {
   endDate: string // yyyy-mm-dd inclusive
 }
 
+function buildOpenSlotsForTutor(params: {
+  tutorId: string
+  startDate: string
+  endDate: string
+  templateSlots: Array<{
+    day_of_week: number
+    start_time: string
+    end_time: string
+    is_available: boolean
+  }>
+  bookedSlots: Array<{ weekday: number; start_time: string; end_time: string }>
+  dateBlockedRequests: Array<{
+    request_date: string
+    start_time: string
+    status: string
+    is_recurring: boolean | null
+  }>
+}): CalendarSlot[] {
+  const blockedWeekdaySet = new Set<string>()
+  const blockedDateSet = new Set<string>()
+
+  for (const slot of params.bookedSlots) {
+    blockedWeekdaySet.add(`${slot.weekday}-${slot.start_time.slice(0, 5)}`)
+  }
+
+  for (const request of params.dateBlockedRequests) {
+    if (request.status === 'pending' || request.is_recurring === false) {
+      blockedDateSet.add(`${request.request_date}-${request.start_time.slice(0, 5)}`)
+    }
+  }
+
+  const baseSlots = generateCalendarSlots({
+    startDate: params.startDate,
+    endDate: params.endDate,
+    templateSlots: params.templateSlots.map((slot) => ({
+      day: slot.day_of_week as DayOfWeek,
+      startTime: slot.start_time,
+      endTime: slot.end_time,
+      isAvailable: slot.is_available,
+    })),
+    blockedWeekdayKeys: blockedWeekdaySet,
+    blockedDateKeys: blockedDateSet,
+  })
+
+  return baseSlots.map((slot) => ({
+    ...slot,
+    tutorId: params.tutorId,
+  }))
+}
+
 export async function getTutorOpenSlots({
   tutorId,
   startDate,
@@ -175,110 +225,74 @@ export async function getTutorOpenSlots({
 }: GetTutorOpenSlotsParams): Promise<CalendarSlot[]> {
   const supabase = await createClient()
 
-  // Per-tutor toggle: block public slot generation when disabled
-  const { data: tutorFlag, error: tutorFlagError } = await supabase
-    .from('profiles')
-    .select('public_booking_enabled')
-    .eq('id', tutorId)
-    .maybeSingle()
+  const [tutorFlagRes, templateRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('public_booking_enabled')
+      .eq('id', tutorId)
+      .maybeSingle(),
+    supabase
+      .from('tutor_availability_templates')
+      .select('id')
+      .eq('tutor_id', tutorId)
+      .eq('is_active', true)
+      .maybeSingle(),
+  ])
 
-  if (tutorFlagError) {
-    console.error(`[getTutorOpenSlots] Error fetching tutor flag for tutor ${tutorId}:`, tutorFlagError)
-    throw tutorFlagError
+  if (tutorFlagRes.error) {
+    console.error(`[getTutorOpenSlots] Error fetching tutor flag for tutor ${tutorId}:`, tutorFlagRes.error)
+    throw tutorFlagRes.error
   }
 
-  if (tutorFlag?.public_booking_enabled === false) {
+  if (tutorFlagRes.data?.public_booking_enabled === false) {
     return []
   }
 
-  const { data: template, error: templateError } = await supabase
-    .from('tutor_availability_templates')
-    .select('id')
-    .eq('tutor_id', tutorId)
-    .eq('is_active', true)
-    .single()
-
-  if (templateError || !template) {
+  const template = templateRes.data
+  if (templateRes.error || !template) {
     return []
   }
 
-  const { data: templateSlots, error: slotsError } = await supabase
-    .from('tutor_availability_slots')
-    .select('day_of_week, start_time, end_time, is_available')
-    .eq('template_id', template.id)
-    .order('day_of_week')
-    .order('start_time')
+  const [slotsRes, bookedRes, requestsRes] = await Promise.all([
+    supabase
+      .from('tutor_availability_slots')
+      .select('day_of_week, start_time, end_time, is_available')
+      .eq('template_id', template.id)
+      .order('day_of_week')
+      .order('start_time'),
+    supabase
+      .from('booked_slots')
+      .select('weekday, start_time, end_time')
+      .eq('tutor_id', tutorId)
+      .eq('status', 'booked'),
+    supabase
+      .from('public_booking_requests')
+      .select('request_date, start_time, status, is_recurring')
+      .eq('tutor_id', tutorId)
+      .in('status', ['pending', 'confirmed']),
+  ])
 
-  if (slotsError) {
-    console.error(`[getTutorOpenSlots] Error fetching template slots for tutor ${tutorId}:`, slotsError)
-    throw slotsError
+  if (slotsRes.error) {
+    console.error(`[getTutorOpenSlots] Error fetching template slots for tutor ${tutorId}:`, slotsRes.error)
+    throw slotsRes.error
+  }
+  if (bookedRes.error) {
+    console.error(`[getTutorOpenSlots] Error fetching booked slots for tutor ${tutorId}:`, bookedRes.error)
+    throw bookedRes.error
+  }
+  if (requestsRes.error) {
+    console.error(`[getTutorOpenSlots] Error fetching booking requests for tutor ${tutorId}:`, requestsRes.error)
+    throw requestsRes.error
   }
 
-  console.log(`[getTutorOpenSlots] Tutor ${tutorId}: Found ${templateSlots?.length || 0} template slots`)
-
-  const blockedWeekdaySet = new Set<string>()
-  const blockedDateSet = new Set<string>()
-
-  const { data: bookedSlots, error: bookedError } = await supabase
-    .from('booked_slots')
-    .select('weekday, start_time, end_time')
-    .eq('tutor_id', tutorId)
-    .eq('status', 'booked')
-
-  if (bookedError) {
-    console.error(`[getTutorOpenSlots] Error fetching booked slots for tutor ${tutorId}:`, bookedError)
-    throw bookedError
-  }
-
-  console.log(`[getTutorOpenSlots] Tutor ${tutorId}: Found ${bookedSlots?.length || 0} booked slots`)
-
-  for (const slot of bookedSlots || []) {
-    const key = `${slot.weekday}-${slot.start_time.slice(0, 5)}`
-    blockedWeekdaySet.add(key)
-  }
-
-  // Block pending and confirmed one-time requests by specific date
-  const { data: dateBlockedRequests, error: requestsError } = await supabase
-    .from('public_booking_requests')
-    .select('request_date, start_time, status, is_recurring')
-    .eq('tutor_id', tutorId)
-    .in('status', ['pending', 'confirmed'])
-
-  if (requestsError) {
-    console.error(`[getTutorOpenSlots] Error fetching booking requests for tutor ${tutorId}:`, requestsError)
-    throw requestsError
-  }
-
-  console.log(`[getTutorOpenSlots] Tutor ${tutorId}: Found ${dateBlockedRequests?.length || 0} active booking requests`)
-
-  for (const request of dateBlockedRequests || []) {
-    if (request.status === 'pending' || request.is_recurring === false) {
-      const key = `${request.request_date}-${request.start_time.slice(0, 5)}`
-      blockedDateSet.add(key)
-    }
-  }
-
-  const baseSlots = generateCalendarSlots({
+  return buildOpenSlotsForTutor({
+    tutorId,
     startDate,
     endDate,
-    templateSlots:
-      templateSlots?.map((slot) => ({
-        day: slot.day_of_week as DayOfWeek,
-        startTime: slot.start_time,
-        endTime: slot.end_time,
-        isAvailable: slot.is_available,
-      })) || [],
-    blockedWeekdayKeys: blockedWeekdaySet,
-    blockedDateKeys: blockedDateSet,
+    templateSlots: slotsRes.data || [],
+    bookedSlots: bookedRes.data || [],
+    dateBlockedRequests: requestsRes.data || [],
   })
-
-  const availableCount = baseSlots.filter((slot) => slot.isAvailable).length
-  console.log(`[getTutorOpenSlots] Tutor ${tutorId}: Generated ${baseSlots.length} slots, ${availableCount} available (${blockedWeekdaySet.size} blocked by weekday, ${blockedDateSet.size} blocked by date)`)
-
-  return baseSlots.map((slot) => ({
-    ...slot,
-    tutorId,
-  }))
 }
 
 export interface GetSubjectLevelSlotsParams {
@@ -312,97 +326,138 @@ export async function getSubjectLevelOpenSlots({
     new Set((tutorRows || []).map((row) => row.tutor_id).filter((id): id is string => !!id))
   )
 
-  console.log('[getSubjectLevelOpenSlots] Found tutors for subject level:', tutorIds.length, tutorIds)
-
   if (tutorIds.length === 0) {
-    console.log('[getSubjectLevelOpenSlots] No tutors found for subject level')
     return []
   }
 
-  // Per-tutor toggle: only include tutors enabled for public bookings
-  const { data: enabledTutors, error: enabledTutorsError } = await supabase
-    .from('profiles')
-    .select('id')
-    .in('id', tutorIds)
-    .eq('public_booking_enabled', true)
+  const [enabledTutorsRes, activeTemplatesRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id')
+      .in('id', tutorIds)
+      .eq('public_booking_enabled', true),
+    supabase
+      .from('tutor_availability_templates')
+      .select('id, tutor_id')
+      .eq('is_active', true)
+      .in('tutor_id', tutorIds),
+  ])
 
-  if (enabledTutorsError) {
-    console.error('[getSubjectLevelOpenSlots] Error fetching enabled tutors:', enabledTutorsError)
-    throw enabledTutorsError
+  if (enabledTutorsRes.error) {
+    console.error('[getSubjectLevelOpenSlots] Error fetching enabled tutors:', enabledTutorsRes.error)
+    throw enabledTutorsRes.error
+  }
+  if (activeTemplatesRes.error) {
+    console.error('Error fetching tutor_availability_templates:', activeTemplatesRes.error)
+    throw activeTemplatesRes.error
   }
 
   const enabledTutorIds = new Set(
-    (enabledTutors || []).map((row) => row.id).filter((id): id is string => !!id)
+    (enabledTutorsRes.data || []).map((row) => row.id).filter((id): id is string => !!id)
   )
 
-  const { data: activeTemplates, error: templatesError } = await supabase
-    .from('tutor_availability_templates')
-    .select('tutor_id')
-    .eq('is_active', true)
-    .in('tutor_id', tutorIds)
-
-  if (templatesError) {
-    console.error('Error fetching tutor_availability_templates:', templatesError)
-    throw templatesError
-  }
-
-  const activeTutorIds = Array.from(
-    new Set(
-      (activeTemplates || []).map((template) => template.tutor_id).filter((id): id is string => !!id)
-    )
+  const templates = (activeTemplatesRes.data || []).filter(
+    (t) => t.tutor_id && enabledTutorIds.has(t.tutor_id)
   )
 
-  const activeAndEnabledTutorIds = activeTutorIds.filter((id) => enabledTutorIds.has(id))
-
-  console.log('[getSubjectLevelOpenSlots] Found active templates for tutors:', activeTutorIds.length, activeTutorIds)
-  console.log('[getSubjectLevelOpenSlots] Enabled tutors for public booking:', activeAndEnabledTutorIds.length, activeAndEnabledTutorIds)
-
-  if (activeAndEnabledTutorIds.length === 0) {
-    console.log('[getSubjectLevelOpenSlots] No active templates found')
+  if (templates.length === 0) {
     return []
   }
 
-  const slots: SubjectLevelSlot[] = []
+  const verifiedTutorIds = Array.from(
+    new Set(templates.map((t) => t.tutor_id).filter((id): id is string => !!id))
+  )
+  const templateIds = templates.map((t) => t.id)
+  const tutorIdByTemplateId = new Map(templates.map((t) => [t.id, t.tutor_id]))
 
-  // Podwójne sprawdzenie - upewniamy się, że każdy tutor faktycznie prowadzi dany poziom
-  const verifiedTutorIds = new Set(activeAndEnabledTutorIds.filter((tutorId) => 
-    tutorIds.includes(tutorId)
-  ))
+  const [slotsRes, bookedRes, requestsRes] = await Promise.all([
+    supabase
+      .from('tutor_availability_slots')
+      .select('template_id, day_of_week, start_time, end_time, is_available')
+      .in('template_id', templateIds)
+      .order('day_of_week')
+      .order('start_time'),
+    supabase
+      .from('booked_slots')
+      .select('tutor_id, weekday, start_time, end_time')
+      .in('tutor_id', verifiedTutorIds)
+      .eq('status', 'booked'),
+    supabase
+      .from('public_booking_requests')
+      .select('tutor_id, request_date, start_time, status, is_recurring')
+      .in('tutor_id', verifiedTutorIds)
+      .in('status', ['pending', 'confirmed']),
+  ])
 
-  if (verifiedTutorIds.size !== activeTutorIds.length) {
-    console.warn('[getSubjectLevelOpenSlots] Some tutors were filtered out:', {
-      activeTutorIds: activeTutorIds.length,
-      verifiedTutorIds: verifiedTutorIds.size,
+  if (slotsRes.error) throw slotsRes.error
+  if (bookedRes.error) throw bookedRes.error
+  if (requestsRes.error) throw requestsRes.error
+
+  const templateSlotsByTutor = new Map<
+    string,
+    Array<{ day_of_week: number; start_time: string; end_time: string; is_available: boolean }>
+  >()
+  for (const slot of slotsRes.data || []) {
+    const tutorId = tutorIdByTemplateId.get(slot.template_id)
+    if (!tutorId) continue
+    const list = templateSlotsByTutor.get(tutorId) || []
+    list.push({
+      day_of_week: slot.day_of_week,
+      start_time: slot.start_time,
+      end_time: slot.end_time,
+      is_available: slot.is_available,
     })
+    templateSlotsByTutor.set(tutorId, list)
   }
 
-  const slotGroups = await Promise.all(
-    Array.from(verifiedTutorIds).map(async (tutorId) => {
-      const tutorSlots = await getTutorOpenSlots({ tutorId, startDate, endDate })
-      const availableSlots = tutorSlots.filter((slot) => slot.isAvailable)
-      console.log(`[getSubjectLevelOpenSlots] Tutor ${tutorId}: ${availableSlots.length} available slots out of ${tutorSlots.length} total`)
-      return availableSlots
-    })
-  )
+  const bookedByTutor = new Map<
+    string,
+    Array<{ weekday: number; start_time: string; end_time: string }>
+  >()
+  for (const row of bookedRes.data || []) {
+    const list = bookedByTutor.get(row.tutor_id) || []
+    list.push(row)
+    bookedByTutor.set(row.tutor_id, list)
+  }
 
-  for (const group of slotGroups) {
-    for (const slot of group) {
-      // Dodatkowe sprawdzenie - upewniamy się, że tutorId jest w zweryfikowanej liście
-      if (slot.tutorId && verifiedTutorIds.has(slot.tutorId)) {
-        slots.push({
-          ...slot,
-          tutorId: slot.tutorId,
-        })
-      } else {
-        console.warn('[getSubjectLevelOpenSlots] Skipping slot with invalid tutorId:', slot.tutorId)
+  const requestsByTutor = new Map<
+    string,
+    Array<{
+      request_date: string
+      start_time: string
+      status: string
+      is_recurring: boolean | null
+    }>
+  >()
+  for (const row of requestsRes.data || []) {
+    const list = requestsByTutor.get(row.tutor_id) || []
+    list.push(row)
+    requestsByTutor.set(row.tutor_id, list)
+  }
+
+  const verifiedSet = new Set(verifiedTutorIds)
+  const slots: SubjectLevelSlot[] = []
+
+  for (const tutorId of verifiedTutorIds) {
+    const tutorSlots = buildOpenSlotsForTutor({
+      tutorId,
+      startDate,
+      endDate,
+      templateSlots: templateSlotsByTutor.get(tutorId) || [],
+      bookedSlots: bookedByTutor.get(tutorId) || [],
+      dateBlockedRequests: requestsByTutor.get(tutorId) || [],
+    })
+
+    for (const slot of tutorSlots) {
+      if (!slot.isAvailable) continue
+      if (slot.tutorId && verifiedSet.has(slot.tutorId)) {
+        slots.push({ ...slot, tutorId: slot.tutorId })
       }
     }
   }
 
   const minBookingDate = format(addDays(new Date(), 1), 'yyyy-MM-dd')
   const bookableSlots = slots.filter((slot) => slot.date >= minBookingDate)
-
-  console.log(`[getSubjectLevelOpenSlots] Returning ${bookableSlots.length} total available slots`)
 
   return bookableSlots.sort((a, b) => {
     if (a.date === b.date) {

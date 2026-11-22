@@ -1,7 +1,7 @@
 // Helper functions for availability calendar
 // These are not server actions, just utility functions
 
-import { format } from 'date-fns'
+import { format } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import type { TimeSlot, DayOfWeek, CalendarSlot } from '@/lib/types/availability.types'
 import { DEFAULT_WORKING_HOURS, SLOT_DURATION_MINUTES, DAY_NAMES } from '@/lib/types/availability.types'

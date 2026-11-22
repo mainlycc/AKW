@@ -28,84 +28,121 @@ export default async function TutorsPage() {
 
   const { data: tutors } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, email, full_name, phone, role, hourly_rate, bio, created_at, updated_at')
     .eq('role', 'tutor')
     .order('created_at', { ascending: false })
 
-  // Pobierz statystyki dla każdego tutora
-  const tutorsWithStats = await Promise.all(
-    (tutors || []).map(async (tutor) => {
-      const [assignments, sessions, weeklySlots] = await Promise.all([
+  const tutorIds = (tutors || []).map((t) => t.id)
+
+  const emptyStats = {
+    activeAssignments: 0,
+    totalHours: 0,
+    weeklyLessons: 0,
+    totalSessions: 0,
+  }
+
+  const assignmentCountByTutor = new Map<string, number>()
+  const sessionStatsByTutor = new Map<string, { totalMinutes: number; count: number }>()
+  const weeklySlotsByTutor = new Map<string, number>()
+
+  if (tutorIds.length > 0) {
+    const [assignmentsRes, sessionsRes, weeklySlotsRes, allTutorSubjectsRes, defaultTutorRate] =
+      await Promise.all([
         supabase
           .from('student_assignments')
-          .select('id', { count: 'exact', head: true })
-          .eq('tutor_id', tutor.id)
+          .select('tutor_id')
+          .in('tutor_id', tutorIds)
           .eq('status', 'active'),
         supabase
           .from('tutoring_sessions')
-          .select('duration_minutes')
-          .eq('tutor_id', tutor.id),
-        // Liczba lekcji w tygodniu = wszystkie aktywne booked_slots (są cykliczne tygodniowe)
+          .select('tutor_id, duration_minutes')
+          .in('tutor_id', tutorIds),
         supabase
           .from('booked_slots')
-          .select('id', { count: 'exact', head: true })
-          .eq('tutor_id', tutor.id)
+          .select('tutor_id')
+          .in('tutor_id', tutorIds)
           .eq('status', 'booked'),
+        supabase
+          .from('tutor_subject_levels')
+          .select(`
+            id,
+            tutor_id,
+            subject_id,
+            subject_level_id,
+            subjects (
+              id,
+              name,
+              color
+            ),
+            subject_levels (
+              id,
+              level_name,
+              price_per_hour
+            )
+          `),
+        getDefaultTutorRate(),
       ])
 
-      const totalHours = (sessions.data || []).reduce((acc, s) => acc + s.duration_minutes, 0) / 60
-      const totalSessions = sessions.data?.length || 0
+    for (const row of assignmentsRes.data || []) {
+      assignmentCountByTutor.set(
+        row.tutor_id,
+        (assignmentCountByTutor.get(row.tutor_id) || 0) + 1
+      )
+    }
 
+    for (const row of sessionsRes.data || []) {
+      const prev = sessionStatsByTutor.get(row.tutor_id) || { totalMinutes: 0, count: 0 }
+      prev.totalMinutes += row.duration_minutes || 0
+      prev.count += 1
+      sessionStatsByTutor.set(row.tutor_id, prev)
+    }
+
+    for (const row of weeklySlotsRes.data || []) {
+      weeklySlotsByTutor.set(
+        row.tutor_id,
+        (weeklySlotsByTutor.get(row.tutor_id) || 0) + 1
+      )
+    }
+
+    const tutorSubjects: Record<string, TutorSubjectLevel[]> = {}
+    allTutorSubjectsRes.data?.forEach((ts) => {
+      if (!tutorSubjects[ts.tutor_id]) {
+        tutorSubjects[ts.tutor_id] = []
+      }
+      tutorSubjects[ts.tutor_id]!.push(ts as unknown as TutorSubjectLevel)
+    })
+
+    const tutorsWithStats = (tutors || []).map((tutor) => {
+      const sessionStats = sessionStatsByTutor.get(tutor.id)
       return {
         ...tutor,
-        activeAssignments: assignments.count || 0,
-        totalHours: totalHours,
-        weeklyLessons: weeklySlots.count || 0,
-        totalSessions: totalSessions,
+        activeAssignments: assignmentCountByTutor.get(tutor.id) || 0,
+        totalHours: (sessionStats?.totalMinutes || 0) / 60,
+        weeklyLessons: weeklySlotsByTutor.get(tutor.id) || 0,
+        totalSessions: sessionStats?.count || 0,
       }
     })
-  )
 
-  // Pobierz przedmioty wszystkich tutorów
-  const { data: allTutorSubjects } = await supabase
-    .from('tutor_subject_levels')
-    .select(`
-      id,
-      tutor_id,
-      subject_id,
-      subject_level_id,
-      subjects (
-        id,
-        name,
-        color
-      ),
-      subject_levels (
-        id,
-        level_name,
-        price_per_hour
-      )
-    `)
+    return (
+      <div className="space-y-4">
+        <TutorsTable
+          tutors={tutorsWithStats}
+          tutorSubjects={tutorSubjects}
+          defaultTutorRate={defaultTutorRate}
+        />
+      </div>
+    )
+  }
 
-  // Group by tutor_id
-  const tutorSubjects: Record<string, TutorSubjectLevel[]> = {}
-  allTutorSubjects?.forEach((ts) => {
-    if (!tutorSubjects[ts.tutor_id]) {
-      tutorSubjects[ts.tutor_id] = []
-    }
-    tutorSubjects[ts.tutor_id]!.push(ts as unknown as TutorSubjectLevel)
-  })
-
-  // Get default tutor rate from system settings
   const defaultTutorRate = await getDefaultTutorRate()
 
   return (
     <div className="space-y-4">
-      <TutorsTable 
-        tutors={tutorsWithStats} 
-        tutorSubjects={tutorSubjects}
+      <TutorsTable
+        tutors={(tutors || []).map((tutor) => ({ ...tutor, ...emptyStats }))}
+        tutorSubjects={{}}
         defaultTutorRate={defaultTutorRate}
       />
     </div>
   )
 }
-

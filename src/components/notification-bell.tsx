@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useTransition } from 'react'
 import { IconBell } from '@tabler/icons-react'
-import { format } from 'date-fns'
+import { format } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import Link from 'next/link'
 import {

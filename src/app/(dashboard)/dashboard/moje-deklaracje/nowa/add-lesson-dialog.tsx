@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { DeclarationEntry } from "../actions"
-import { format } from "date-fns"
+import { format } from "@/lib/date-fns"
 import { pl } from "date-fns/locale"
 import { LABELS } from "@/lib/labels/reports-declarations"
 

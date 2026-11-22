@@ -1,6 +1,6 @@
 'use server'
 
-import { format, parseISO } from 'date-fns'
+import { format, parseISO } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import { createClient } from '@/lib/supabase/server'
 import { getUserProfile } from '@/lib/actions/auth'

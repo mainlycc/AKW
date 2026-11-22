@@ -3,8 +3,11 @@ import { getUserProfile } from '@/lib/actions/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { syncPublicBookingPaymentAfterRedirect } from '@/lib/actions/payu'
+import { shouldRunThrottled } from '@/lib/utils/request-throttle'
 import { PublicBookingsTable } from './public-bookings-table'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+
+const PENDING_SYNC_THROTTLE_MS = 5 * 60 * 1000
 
 export default async function PublicBookingsPage() {
   const profile = await getUserProfile()
@@ -16,15 +19,24 @@ export default async function PublicBookingsPage() {
   const supabase = await createClient()
   const admin = createAdminClient()
 
-  const { data: pendingBookings } = await admin
-    .from('public_booking_requests')
-    .select('id')
-    .eq('status', 'pending')
+  // Sync only recent pending bookings (webhook handles the rest); throttle on GET
+  if (shouldRunThrottled('rezerwacje-publiczne:pending-sync', PENDING_SYNC_THROTTLE_MS)) {
+    const since = new Date()
+    since.setDate(since.getDate() - 2)
 
-  if (pendingBookings?.length) {
-    await Promise.all(
-      pendingBookings.map((booking) => syncPublicBookingPaymentAfterRedirect(booking.id))
-    )
+    const { data: pendingBookings } = await admin
+      .from('public_booking_requests')
+      .select('id')
+      .eq('status', 'pending')
+      .gte('created_at', since.toISOString())
+      .order('created_at', { ascending: false })
+      .limit(10)
+
+    if (pendingBookings?.length) {
+      await Promise.all(
+        pendingBookings.map((booking) => syncPublicBookingPaymentAfterRedirect(booking.id))
+      )
+    }
   }
 
   const { data: rawData } = await supabase

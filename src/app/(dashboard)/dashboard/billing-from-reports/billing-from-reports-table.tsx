@@ -43,11 +43,22 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useState, useMemo, useEffect } from 'react'
 import React from 'react'
-import { PaymentDialog } from '../billing/payment-dialog'
+import dynamic from 'next/dynamic'
 import { formatHours } from '@/lib/utils'
 import { StudentNameLink } from '@/components/student-name-link'
 import type { NotificationChannel } from '@/lib/types/notifications'
-import { ComposeSendDialog } from '@/components/messaging/compose-send-dialog'
+
+const PaymentDialog = dynamic(
+  () => import('../billing/payment-dialog').then((m) => m.PaymentDialog),
+  { ssr: false }
+)
+const ComposeSendDialog = dynamic(
+  () =>
+    import('@/components/messaging/compose-send-dialog').then(
+      (m) => m.ComposeSendDialog
+    ),
+  { ssr: false }
+)
 import {
   Pagination,
   PaginationContent,
@@ -1321,7 +1332,13 @@ export function BillingFromReportsTable({
         stats={composeStats}
         messagePlaceholder="Wpisz treść przypomnienia..."
         confirmLabel="Wyślij przypomnienie"
-        onSend={async ({ message, channel }) => {
+        onSend={async ({
+          message,
+          channel,
+        }: {
+          message: string
+          channel: NotificationChannel
+        }) => {
           setComposeChannel(channel)
 
           if (composeMode === 'single' && composeTarget) {

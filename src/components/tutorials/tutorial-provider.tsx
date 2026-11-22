@@ -2,9 +2,16 @@
 
 import * as React from 'react'
 import { useRouter } from 'next/navigation'
-import { driver, type Driver } from 'driver.js'
-import 'driver.js/dist/driver.css'
+import type { Driver } from 'driver.js'
 import { toast } from 'sonner'
+
+async function loadDriver() {
+  const [{ driver }, _css] = await Promise.all([
+    import('driver.js'),
+    import('driver.js/dist/driver.css'),
+  ])
+  return driver
+}
 
 import type { UserRole } from '@/lib/types/database.types'
 import {
@@ -189,7 +196,8 @@ export function TutorialProvider({
         await showStep(targetIndex, { continuing: true })
       }
 
-      const driverObj = driver({
+      const driverFactory = await loadDriver()
+      const driverObj = driverFactory({
         ...DRIVER_BASE_CONFIG,
         showProgress: true,
         progressText: `{{current}} z {{total}}`,

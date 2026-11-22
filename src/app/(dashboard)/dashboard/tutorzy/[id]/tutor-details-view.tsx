@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState, useEffect } from "react"
+import { useMemo, useState, useEffect, useCallback } from "react"
+import dynamic from "next/dynamic"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -31,15 +32,34 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { TutorDetailDialog } from "../tutor-detail-dialog"
 import { StudentNameLink } from "@/components/student-name-link"
 import { SubjectBadge } from "@/components/subject-badge"
-import { SlotReservationDialog } from "./slot-reservation-dialog"
-import { ReservationNotificationsDialog } from "./reservation-notifications-dialog"
 import type { ReservationNotificationContext } from "./notification-actions"
 import { cancelTutorBookedSlot } from "./actions"
 import { ConfirmDialog } from "@/components/confirm-dialog"
-import { ComposeSendDialog } from "@/components/messaging/compose-send-dialog"
+
+const TutorDetailDialog = dynamic(
+  () => import("../tutor-detail-dialog").then((m) => m.TutorDetailDialog),
+  { ssr: false }
+)
+const SlotReservationDialog = dynamic(
+  () => import("./slot-reservation-dialog").then((m) => m.SlotReservationDialog),
+  { ssr: false }
+)
+const ReservationNotificationsDialog = dynamic(
+  () =>
+    import("./reservation-notifications-dialog").then(
+      (m) => m.ReservationNotificationsDialog
+    ),
+  { ssr: false }
+)
+const ComposeSendDialog = dynamic(
+  () =>
+    import("@/components/messaging/compose-send-dialog").then(
+      (m) => m.ComposeSendDialog
+    ),
+  { ssr: false }
+)
 import { AVAILABILITY_LABELS, availabilityReminderMessage } from "@/lib/labels/availability"
 import { sendAvailabilityReminderToTutor } from "./availability-reminder-actions"
 import { toast } from "sonner"
@@ -358,7 +378,7 @@ export function TutorDetailsView({
     }
   }
 
-  const handleSlotClick = (day: DayOfWeek, startTime: string, endTime: string) => {
+  const handleSlotClick = useCallback((day: DayOfWeek, startTime: string, endTime: string) => {
     const normalizeTime = (t: string) => t.substring(0, 5)
     const isBooked = bookedSlots.some((b) => slotMatchesWeekdayTime(b, day, startTime))
 
@@ -388,7 +408,7 @@ export function TutorDetailsView({
 
     setSelectedSlot({ day, start: startTime, end: endTime })
     setReservationOpen(true)
-  }
+  }, [bookedSlots, availability?.slots, tutorSubjectsForDialog.length])
 
   const handleReserved = (bookedSlot: BookedSlot) => {
     setBookedSlots((prev) => {
@@ -797,7 +817,11 @@ export function TutorDetailsView({
           assignedStudents={assignedStudents}
           tutorSubjects={tutorSubjectsForDialog}
           onReserved={handleReserved}
-          onReservationCreated={({ notificationContext: ctx }) => {
+          onReservationCreated={({
+            notificationContext: ctx,
+          }: {
+            notificationContext: ReservationNotificationContext
+          }) => {
             setNotificationContext(ctx)
             setNotificationsOpen(true)
           }}
@@ -842,7 +866,13 @@ export function TutorDetailsView({
           emailUnavailable: tutor.email?.trim() ? 0 : 1,
           smsUnavailable: tutor.phone?.trim() ? 0 : 1,
         }}
-        onSend={async ({ message, channel }) => {
+        onSend={async ({
+          message,
+          channel,
+        }: {
+          message: string
+          channel: 'email' | 'sms' | 'both'
+        }) => {
           try {
             const result = await sendAvailabilityReminderToTutor(tutor.id, channel, message)
             if (result.success) {

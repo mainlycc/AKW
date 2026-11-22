@@ -4,7 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ensurePublicBookingPaymentHistory } from '@/lib/billing/public-booking-payment'
 import { backfillAdminReservationPayuPayments } from '@/lib/actions/payu'
+import { shouldRunThrottled } from '@/lib/utils/request-throttle'
 import { revalidatePath } from 'next/cache'
+
+const PAYMENTS_BACKFILL_THROTTLE_MS = 15 * 60 * 1000
 
 export type PaymentMethod = 'transfer' | 'cash' | 'online'
 
@@ -189,28 +192,41 @@ export async function getPayments(
 ): Promise<PaymentWithParent[]> {
   const supabase = await createClient()
 
-  // Backfill payment history for completed public-booking PayU orders
-  try {
-    const admin = createAdminClient()
-    const { data: completedBookingPayu } = await admin
-      .from('payu_payments')
-      .select('booking_request_id')
-      .eq('status', 'COMPLETED')
-      .not('booking_request_id', 'is', null)
+  // Throttled backfill: only recent COMPLETED bookings missing a payments row
+  if (shouldRunThrottled('getPayments:payu-backfill', PAYMENTS_BACKFILL_THROTTLE_MS)) {
+    try {
+      const admin = createAdminClient()
+      const { data: completedBookingPayu } = await admin
+        .from('payu_payments')
+        .select('booking_request_id, order_id')
+        .eq('status', 'COMPLETED')
+        .not('booking_request_id', 'is', null)
+        .order('updated_at', { ascending: false })
+        .limit(30)
 
-    for (const row of completedBookingPayu || []) {
-      if (row.booking_request_id) {
+      for (const row of completedBookingPayu || []) {
+        if (!row.booking_request_id) continue
+
+        if (row.order_id) {
+          const { data: existing } = await admin
+            .from('payments')
+            .select('id')
+            .eq('payu_order_id', row.order_id)
+            .limit(1)
+          if (existing && existing.length > 0) continue
+        }
+
         await ensurePublicBookingPaymentHistory(admin, row.booking_request_id)
       }
+    } catch (error) {
+      console.error('[getPayments] Public booking payment backfill failed:', error)
     }
-  } catch (error) {
-    console.error('[getPayments] Public booking payment backfill failed:', error)
-  }
 
-  try {
-    await backfillAdminReservationPayuPayments()
-  } catch (error) {
-    console.error('[getPayments] Admin reservation payment backfill failed:', error)
+    try {
+      await backfillAdminReservationPayuPayments()
+    } catch (error) {
+      console.error('[getPayments] Admin reservation payment backfill failed:', error)
+    }
   }
 
   let query = supabase

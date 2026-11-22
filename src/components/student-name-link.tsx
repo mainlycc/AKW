@@ -1,9 +1,17 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import dynamic from 'next/dynamic'
 import { Student } from '@/lib/types/database.types'
-import { StudentDialog } from '@/app/(dashboard)/dashboard/uczniowie/student-dialog'
 import { getStudentWithRelations, getAllParentsForSelectAction, getAllSubjectsWithLevelsAction } from '@/app/(dashboard)/dashboard/uczniowie/actions'
+
+const StudentDialog = dynamic(
+  () =>
+    import('@/app/(dashboard)/dashboard/uczniowie/student-dialog').then(
+      (m) => m.StudentDialog
+    ),
+  { ssr: false }
+)
 
 interface StudentNameLinkProps {
   student: Student | { id: string; first_name: string; last_name: string }
@@ -167,21 +175,23 @@ export function StudentNameLink({
       >
         {student.first_name} {student.last_name}
       </button>
-      <StudentDialog
-        open={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        student={fullStudent}
-        studentParents={loadedParents}
-        studentNotes={loadedNotes}
-        studentSubjects={loadedSubjects}
-        allParents={loadedAllParents}
-        allSubjects={loadedAllSubjects}
-        isTutor={isTutor}
-        isAdmin={isAdmin}
-        tutorId={tutorId}
-        tutorSubjectLevels={tutorSubjectLevels}
-        currentUserId={currentUserId}
-      />
+      {dialogOpen ? (
+        <StudentDialog
+          open={dialogOpen}
+          onClose={() => setDialogOpen(false)}
+          student={fullStudent}
+          studentParents={loadedParents}
+          studentNotes={loadedNotes}
+          studentSubjects={loadedSubjects}
+          allParents={loadedAllParents}
+          allSubjects={loadedAllSubjects}
+          isTutor={isTutor}
+          isAdmin={isAdmin}
+          tutorId={tutorId}
+          tutorSubjectLevels={tutorSubjectLevels}
+          currentUserId={currentUserId}
+        />
+      ) : null}
       {loadingRelations ? null : null}
     </>
   )

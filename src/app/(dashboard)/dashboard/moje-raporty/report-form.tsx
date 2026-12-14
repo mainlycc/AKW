@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { IconArrowLeft } from "@tabler/icons-react"
 import Link from "next/link"
 import { LABELS } from "@/lib/labels/reports-declarations"
+import { StudentNameLink } from "@/components/student-name-link"
 
 interface Student {
   id: string
@@ -522,7 +523,7 @@ export function ReportForm({ tutorId, students, reportId, initialReport }: Repor
                           </div>
                           <div className="text-sm">
                             <span className="font-medium">Uczeń: </span>
-                            {session.students.first_name} {session.students.last_name}
+                            <StudentNameLink student={session.students} isTutor />
                           </div>
                         </div>
                       </CardContent>

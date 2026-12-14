@@ -22,6 +22,14 @@ const pageMeta: Record<string, PageMeta> = {
     title: 'Uczniowie',
     description: 'Lista Twoich uczniów oraz szczegóły współpracy i przypisań.',
   },
+  '/dashboard/moje-wyniki': {
+    title: 'Oceny uczniów',
+    description: 'Dodaj ocenę procentową i opis — administrator wyśle ją do rodzica.',
+  },
+  '/dashboard/wyniki-uczniow': {
+    title: 'Oceny uczniów',
+    description: 'Oceny dodane przez tutorów — podgląd i wysyłka do rodzica (e-mail lub SMS).',
+  },
   '/dashboard/tutorzy': {
     title: 'Tutorzy',
     description: 'Lista tutorów w systemie – przeglądaj i zarządzaj ich danymi.',

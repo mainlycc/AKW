@@ -22,6 +22,8 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { IconDownload } from "@tabler/icons-react"
 import { formatHours } from "@/lib/utils"
+import { StudentNameLink } from "@/components/student-name-link"
+import { TutorNameLink } from "@/components/tutor-name-link"
 
 interface Session {
   id: string
@@ -82,7 +84,11 @@ export function ReportsView({ sessions, tutors, students, subjects }: ReportsVie
     const data: Record<
       string,
       {
+        tutorId: string
         tutorName: string
+        studentId: string
+        studentFirstName: string
+        studentLastName: string
         studentName: string
         subjectName: string
         totalMinutes: number
@@ -96,7 +102,11 @@ export function ReportsView({ sessions, tutors, students, subjects }: ReportsVie
       
       if (!data[key]) {
         data[key] = {
+          tutorId: session.profiles.id,
           tutorName: session.profiles.full_name,
+          studentId: session.students.id,
+          studentFirstName: session.students.first_name,
+          studentLastName: session.students.last_name,
           studentName: `${session.students.first_name} ${session.students.last_name}`,
           subjectName: session.student_assignments.subjects.name,
           totalMinutes: 0,
@@ -299,8 +309,19 @@ export function ReportsView({ sessions, tutors, students, subjects }: ReportsVie
                 ) : (
                   reportData.map((row, index) => (
                     <TableRow key={index}>
-                      <TableCell className="font-medium">{row.tutorName}</TableCell>
-                      <TableCell>{row.studentName}</TableCell>
+                      <TableCell className="font-medium">
+                        <TutorNameLink tutorId={row.tutorId} name={row.tutorName} className="font-medium" />
+                      </TableCell>
+                      <TableCell>
+                        <StudentNameLink
+                          student={{
+                            id: row.studentId,
+                            first_name: row.studentFirstName,
+                            last_name: row.studentLastName,
+                          }}
+                          isAdmin
+                        />
+                      </TableCell>
                       <TableCell>{row.subjectName}</TableCell>
                       <TableCell className="text-right">{row.sessionCount}</TableCell>
                       <TableCell className="text-right">

@@ -25,6 +25,7 @@ import { TutorAvailabilityDialog } from './tutor-availability-dialog'
 import type { TutorAvailabilitySummary } from '@/lib/types/availability.types'
 import { IconEye, IconCalendar, IconTrash } from '@tabler/icons-react'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { TutorNameLink } from '@/components/tutor-name-link'
 import { clearTutorsAvailability } from './actions'
 
 interface TutorAvailabilityListProps {
@@ -226,7 +227,13 @@ export function TutorAvailabilityList({ tutors }: TutorAvailabilityListProps) {
                           onCheckedChange={() => toggleSelectOne(tutor.tutor_id)}
                         />
                       </TableCell>
-                      <TableCell className="font-medium">{tutor.tutor_name}</TableCell>
+                      <TableCell className="font-medium">
+                        <TutorNameLink
+                          tutorId={tutor.tutor_id}
+                          name={tutor.tutor_name}
+                          className="font-medium"
+                        />
+                      </TableCell>
                       <TableCell>
                         {tutor.has_availability ? (
                           <Badge variant="default" className="bg-green-600">

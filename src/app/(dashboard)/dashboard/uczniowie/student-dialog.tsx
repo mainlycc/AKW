@@ -17,6 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SubjectBadge } from "@/components/subject-badge"
+import { TutorNameLink } from "@/components/tutor-name-link"
 import {
   Select,
   SelectContent,
@@ -892,7 +893,15 @@ export function StudentDialog({
                         .filter(a => a.status === 'active' && a.profiles)
                         .map((assignment) => (
                           <Badge key={assignment.id} variant="outline" className="text-xs px-2 py-0.5">
-                            {assignment.profiles?.full_name}
+                            {assignment.profiles?.id && assignment.profiles.full_name ? (
+                              <TutorNameLink
+                                tutorId={assignment.profiles.id}
+                                name={assignment.profiles.full_name}
+                                className="text-xs"
+                              />
+                            ) : (
+                              assignment.profiles?.full_name
+                            )}
                           </Badge>
                         ))}
                     </div>

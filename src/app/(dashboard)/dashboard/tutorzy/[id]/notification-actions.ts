@@ -71,20 +71,12 @@ export async function getStudentHourlyRateForAdminReservation(
   studentId: string
 ): Promise<number | null> {
   await assertAdmin()
-  const supabase = await createClient()
-
-  const { data: student } = await supabase
-    .from('students')
-    .select('hourly_rate')
-    .eq('id', studentId)
-    .single()
-
-  if (student?.hourly_rate == null) {
+  const { getEffectiveStudentRate } = await import('@/lib/billing/effective-rates')
+  try {
+    return await getEffectiveStudentRate(studentId)
+  } catch {
     return null
   }
-
-  const rate = parseFloat(student.hourly_rate.toString())
-  return Number.isNaN(rate) ? null : rate
 }
 
 export async function getAdminReservationPricePreview(

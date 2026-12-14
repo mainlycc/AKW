@@ -23,6 +23,7 @@ import { toast } from "sonner"
 import type { NotificationChannel } from "@/lib/types/notifications"
 import { sendDeclarationReminderToTutor } from "./actions"
 import { ComposeSendDialog } from "@/components/messaging/compose-send-dialog"
+import { TutorNameLink } from "@/components/tutor-name-link"
 import { LABELS, nextMonthPlanReminderMessage } from "@/lib/labels/reports-declarations"
 
 interface DeclarationEntry {
@@ -31,6 +32,7 @@ interface DeclarationEntry {
   start_time: string
   duration_minutes: number
   students: {
+    id: string
     first_name: string
     last_name: string
   }
@@ -325,7 +327,13 @@ export function DeclarationsManagement({ declarations, tutors = [], adminId }: D
                     className="cursor-pointer hover:bg-muted/50"
                     onClick={() => handleRowClick(declaration)}
                   >
-                    <TableCell className="font-medium">{declaration.profiles.full_name}</TableCell>
+                    <TableCell className="font-medium">
+                      <TutorNameLink
+                        tutorId={declaration.profiles.id}
+                        name={declaration.profiles.full_name}
+                        className="font-medium"
+                      />
+                    </TableCell>
                     <TableCell>{months[declaration.month - 1]} {declaration.year}</TableCell>
                     <TableCell className="text-right">{lessonCount}</TableCell>
                     <TableCell className="text-right">{formatHours(totalHours)} h</TableCell>
@@ -395,7 +403,9 @@ export function DeclarationsManagement({ declarations, tutors = [], adminId }: D
                               onCheckedChange={() => toggleSelectTutor(t.id)}
                             />
                           </TableCell>
-                          <TableCell className="font-medium">{t.full_name}</TableCell>
+                          <TableCell className="font-medium">
+                            <TutorNameLink tutorId={t.id} name={t.full_name} className="font-medium" />
+                          </TableCell>
                         </TableRow>
                       ))
                     )}

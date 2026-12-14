@@ -22,12 +22,14 @@ import { IconDownload, IconSearch, IconMail } from "@tabler/icons-react"
 import { toast } from "sonner"
 import type { NotificationChannel } from "@/lib/types/notifications"
 import { ComposeSendDialog } from "@/components/messaging/compose-send-dialog"
+import { TutorNameLink } from "@/components/tutor-name-link"
 import { LABELS, completedLessonsReminderMessage } from "@/lib/labels/reports-declarations"
 
 interface ReportEntry {
   id: string
   hours: number
   students: {
+    id: string
     first_name: string
     last_name: string
   }
@@ -434,7 +436,13 @@ export function ReportsManagement({ reports, tutors = [], adminId }: ReportsMana
                       className="cursor-pointer hover:bg-muted/50"
                       onClick={() => handleRowClick(report)}
                     >
-                      <TableCell className="px-4 font-medium">{report.profiles.full_name}</TableCell>
+                      <TableCell className="px-4 font-medium">
+                        <TutorNameLink
+                          tutorId={report.profiles.id}
+                          name={report.profiles.full_name}
+                          className="font-medium"
+                        />
+                      </TableCell>
                       <TableCell className="px-4">
                         <span className="font-semibold">
                           {months[report.month - 1]} {report.year}
@@ -529,7 +537,13 @@ export function ReportsManagement({ reports, tutors = [], adminId }: ReportsMana
                             aria-label={`Wybierz ${tutor.full_name}`}
                           />
                         </TableCell>
-                        <TableCell className="px-4 font-medium">{tutor.full_name}</TableCell>
+                        <TableCell className="px-4 font-medium">
+                          <TutorNameLink
+                            tutorId={tutor.id}
+                            name={tutor.full_name}
+                            className="font-medium"
+                          />
+                        </TableCell>
                         <TableCell className="px-4">
                           {reminderMonthNumber === null ? `Wszystkie / ${reminderYear}` : `${months[reminderMonthNumber - 1]} ${reminderYear}`}
                         </TableCell>

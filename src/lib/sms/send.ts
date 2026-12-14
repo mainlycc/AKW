@@ -274,3 +274,36 @@ export async function sendAvailabilityReminderSms(
     : { success: false, error: result.error, details: { sms: result.error } }
 }
 
+export interface StudentScoreSmsParams {
+  toPhone: string
+  studentName: string
+  scorePercent: number
+  description: string
+  notes?: string | null
+  message: string
+}
+
+export async function sendStudentScoreSms(
+  params: StudentScoreSmsParams
+): Promise<SendNotificationResult> {
+  const client = getSmsClient()
+  const notes = params.notes?.trim()
+  const extra = params.message.trim()
+  const introLike =
+    extra ===
+      `Przesyłamy wynik ucznia ${params.studentName} z zajęć u tutora` ||
+    extra.startsWith('Przesyłamy wynik ucznia ') ||
+    extra === 'Przesyłamy wynik z zajęć.' ||
+    extra === 'Przekazujemy wyniki z zajęć.'
+  const body = truncate(
+    `Akademia Wiedzy: wynik ${params.studentName}: ${params.scorePercent}%. Zakres: ${params.description.trim()}.${
+      notes ? ` Uwagi: ${notes}` : ''
+    }${extra && !introLike ? ` ${extra}` : ''}`
+  )
+
+  const result = await client.sendSms({ to: params.toPhone, body })
+  return result.success
+    ? { success: true }
+    : { success: false, error: result.error, details: { sms: result.error } }
+}
+

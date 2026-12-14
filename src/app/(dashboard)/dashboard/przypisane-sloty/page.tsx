@@ -2,6 +2,8 @@ import { getUserProfile } from '@/lib/actions/auth'
 import { listBookedSlots } from '@/lib/actions/booked-slots'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { StudentNameLink } from '@/components/student-name-link'
+import { TutorNameLink } from '@/components/tutor-name-link'
 
 export default async function BookedSlotsAdminPage() {
   const profile = await getUserProfile()
@@ -49,8 +51,20 @@ export default async function BookedSlotsAdminPage() {
           <TableBody>
             {slots.map((s) => (
               <TableRow key={s.id}>
-                <TableCell>{s.profiles?.full_name ?? '—'}</TableCell>
-                <TableCell>{s.student_assignments?.students ? `${s.student_assignments.students.first_name} ${s.student_assignments.students.last_name}` : '—'}</TableCell>
+                <TableCell>
+                  {s.profiles?.id && s.profiles.full_name ? (
+                    <TutorNameLink tutorId={s.profiles.id} name={s.profiles.full_name} />
+                  ) : (
+                    '—'
+                  )}
+                </TableCell>
+                <TableCell>
+                  {s.student_assignments?.students?.id ? (
+                    <StudentNameLink student={s.student_assignments.students} isAdmin />
+                  ) : (
+                    '—'
+                  )}
+                </TableCell>
                 <TableCell>{s.student_assignments?.subjects?.name ?? '—'}</TableCell>
                 <TableCell>{s.student_assignments?.subject_levels?.level_name ?? '—'}</TableCell>
                 <TableCell>{s.weekday}</TableCell>
@@ -64,5 +78,3 @@ export default async function BookedSlotsAdminPage() {
     </Card>
   )
 }
-
-

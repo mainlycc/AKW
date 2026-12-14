@@ -46,6 +46,7 @@ import React from 'react'
 import dynamic from 'next/dynamic'
 import { formatHours } from '@/lib/utils'
 import { StudentNameLink } from '@/components/student-name-link'
+import { TutorNameLink } from '@/components/tutor-name-link'
 import type { NotificationChannel } from '@/lib/types/notifications'
 
 const PaymentDialog = dynamic(
@@ -1021,9 +1022,13 @@ export function BillingFromReportsTable({
                       <TableCell>
                         {billing.tutors && billing.tutors.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {billing.tutors.map((tutor, idx) => (
-                              <Badge key={idx} variant="outline" className="text-xs">
-                                {tutor.full_name}
+                            {billing.tutors.map((tutor) => (
+                              <Badge key={tutor.id} variant="outline" className="text-xs">
+                                <TutorNameLink
+                                  tutorId={tutor.id}
+                                  name={tutor.full_name}
+                                  className="text-xs"
+                                />
                               </Badge>
                             ))}
                           </div>
@@ -1106,7 +1111,11 @@ export function BillingFromReportsTable({
                             <div className="grid gap-1">
                               {(billing.tutor_hours || []).map((th) => (
                                 <div key={th.tutor_id} className="text-sm">
-                                  <span className="font-medium">{th.tutor_name}</span>{' '}
+                                  <TutorNameLink
+                                    tutorId={th.tutor_id}
+                                    name={th.tutor_name}
+                                    className="font-medium"
+                                  />{' '}
                                   <span className="text-muted-foreground">—</span>{' '}
                                   <span className="whitespace-nowrap">{formatHours(th.hours)} h</span>
                                 </div>

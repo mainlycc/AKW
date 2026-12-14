@@ -13,6 +13,7 @@ export type NotificationType =
   | 'session_created'
   | 'session_confirmation_required'
   | 'support_incident'
+  | 'student_score_submitted'
 
 export interface Notification {
   id: string

@@ -21,6 +21,7 @@ import {
   IconBell,
   IconHistory,
   IconCurrency,
+  IconPercentage,
   type Icon,
 } from "@tabler/icons-react"
 
@@ -101,6 +102,11 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
           title: "Dostępność tutorów",
           url: "/dashboard/dostepnosc-tutorow",
           icon: IconCalendarCheck,
+        },
+        {
+          title: "Oceny uczniów",
+          url: "/dashboard/wyniki-uczniow",
+          icon: IconPercentage,
         },
       ],
     },
@@ -184,6 +190,11 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
           title: "Moi uczniowie",
           url: "/dashboard/uczniowie",
           icon: IconUsers,
+        },
+        {
+          title: "Oceny uczniów",
+          url: "/dashboard/moje-wyniki",
+          icon: IconPercentage,
         },
       ],
     },

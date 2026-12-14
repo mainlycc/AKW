@@ -6,6 +6,8 @@ import { format } from "@/lib/date-fns"
 import { pl } from "date-fns/locale"
 import Link from "next/link"
 import { DashboardWelcomeCard } from "./dashboard-welcome-card"
+import { StudentNameLink } from "@/components/student-name-link"
+import { TutorNameLink } from "@/components/tutor-name-link"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
 async function getScheduledHoursThisMonth(
@@ -208,9 +210,13 @@ export default async function DashboardPage() {
 
       nextSession = {
         session_date: nextSessionData.session_date,
+        student_id: student?.id || null,
+        student_first_name: student?.first_name || null,
+        student_last_name: student?.last_name || null,
         student_name: student ? `${student.first_name} ${student.last_name}` : 'Nieznany uczeń',
         subject_name: subject?.name || 'Nieznany przedmiot',
         level_name: subjectLevel?.level_name || 'Nieznany poziom',
+        tutor_id: null,
         tutor_name: null,
       }
     }
@@ -265,9 +271,13 @@ export default async function DashboardPage() {
 
       nextSession = {
         session_date: nextSessionData.session_date,
+        student_id: null,
+        student_first_name: null,
+        student_last_name: null,
         student_name: null,
         subject_name: subject?.name || 'Nieznany przedmiot',
         level_name: subjectLevel?.level_name || 'Nieznany poziom',
+        tutor_id: tutor?.id || null,
         tutor_name: tutor?.full_name || 'Nieznany tutor',
       }
     }
@@ -366,7 +376,13 @@ export default async function DashboardPage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-muted-foreground">Tutor:</span>
-                  <span className="text-sm font-semibold">{nextSession.tutor_name}</span>
+                  <span className="text-sm font-semibold">
+                    {nextSession.tutor_id && nextSession.tutor_name ? (
+                      <TutorNameLink tutorId={nextSession.tutor_id} name={nextSession.tutor_name} />
+                    ) : (
+                      nextSession.tutor_name
+                    )}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-muted-foreground">Przedmiot:</span>
@@ -422,7 +438,12 @@ export default async function DashboardPage() {
                       <div className="flex-1">
                         <p className="text-sm font-semibold">{subject?.name || 'Nieznany przedmiot'}</p>
                         <p className="text-xs text-muted-foreground">
-                          {subjectLevel?.level_name || 'Nieznany poziom'} • {tutor?.full_name || 'Nieznany tutor'}
+                          {subjectLevel?.level_name || 'Nieznany poziom'} •{' '}
+                          {tutor?.id && tutor.full_name ? (
+                            <TutorNameLink tutorId={tutor.id} name={tutor.full_name} />
+                          ) : (
+                            tutor?.full_name || 'Nieznany tutor'
+                          )}
                         </p>
                       </div>
                     </div>
@@ -469,7 +490,21 @@ export default async function DashboardPage() {
                   <div className="grid gap-3 pt-2 sm:grid-cols-2">
                     <div>
                       <div className="text-[11px] font-semibold text-muted-foreground">UCZEŃ</div>
-                      <div className="text-sm font-semibold">{nextSession.student_name}</div>
+                      <div className="text-sm font-semibold">
+                        {nextSession.student_id && nextSession.student_first_name && nextSession.student_last_name ? (
+                          <StudentNameLink
+                            student={{
+                              id: nextSession.student_id,
+                              first_name: nextSession.student_first_name,
+                              last_name: nextSession.student_last_name,
+                            }}
+                            isTutor
+                            className="font-semibold"
+                          />
+                        ) : (
+                          nextSession.student_name
+                        )}
+                      </div>
                     </div>
                     <div>
                       <div className="text-[11px] font-semibold text-muted-foreground">PRZEDMIOT</div>
@@ -530,7 +565,17 @@ export default async function DashboardPage() {
                           >
                             <div className="min-w-0">
                               <div className="truncate text-sm font-semibold">
-                                {student ? `${student.first_name} ${student.last_name}` : "Nieznany uczeń"}
+                                {student?.id ? (
+                                  <StudentNameLink
+                                    student={student}
+                                    isTutor
+                                    className="font-semibold"
+                                  />
+                                ) : student ? (
+                                  `${student.first_name} ${student.last_name}`
+                                ) : (
+                                  "Nieznany uczeń"
+                                )}
                               </div>
                               <div className="truncate text-xs text-muted-foreground">
                                 {subjectLevel?.level_name || "Nieznany poziom"}

@@ -21,6 +21,7 @@ interface MonthlyDeclaration {
     start_time: string
     duration_minutes: number
     students: {
+      id: string
       first_name: string
       last_name: string
     }
@@ -63,6 +64,7 @@ export default async function TutorDeclarationsPage() {
         start_time,
         duration_minutes,
         students (
+          id,
           first_name,
           last_name
         )
@@ -128,7 +130,7 @@ export default async function TutorDeclarationsPage() {
           session_date: entry.session_date,
           start_time: entry.start_time,
           duration_minutes: entry.duration_minutes,
-          students: entry.students || { first_name: '', last_name: '' },
+          students: entry.students || { id: '', first_name: '', last_name: '' },
         })),
       } as MonthlyDeclaration
     })

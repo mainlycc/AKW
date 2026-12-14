@@ -2,8 +2,6 @@
 
 import { useMemo, useState, useEffect, useCallback } from "react"
 import dynamic from "next/dynamic"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import {
   Table,
   TableBody,
@@ -17,15 +15,24 @@ import type { TutorAvailabilityData, DayOfWeek } from "@/lib/types/availability.
 import type { BookedSlot } from "@/lib/types/booked-slots.types"
 import { SLOT_DURATION_MINUTES, DAY_NAMES } from "@/lib/types/availability.types"
 import { slotMatchesWeekdayTime } from "@/lib/utils/availability-helpers"
-import { LABELS } from "@/lib/labels/reports-declarations"
 import { Button } from "@/components/ui/button"
 import {
   IconArrowLeft,
+  IconBook,
+  IconCalculator,
+  IconCalendarPlus,
+  IconCopy,
   IconDotsVertical,
+  IconExternalLink,
+  IconInfoCircle,
+  IconLanguage,
   IconMail,
   IconPencil,
+  IconPhoneOff,
+  IconFlask,
 } from "@tabler/icons-react"
 import { useRouter } from "next/navigation"
+import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,7 +40,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { StudentNameLink } from "@/components/student-name-link"
-import { SubjectBadge } from "@/components/subject-badge"
 import type { ReservationNotificationContext } from "./notification-actions"
 import { cancelTutorBookedSlot } from "./actions"
 import { ConfirmDialog } from "@/components/confirm-dialog"
@@ -137,6 +143,23 @@ const formatDate = (dateString: string): string => {
   })
 }
 
+function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return "?"
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase()
+}
+
+function subjectIcon(name: string) {
+  const n = name.toLowerCase()
+  if (n.includes("fizyk") || n.includes("chemic") || n.includes("biol")) return IconFlask
+  if (n.includes("mat")) return IconCalculator
+  if (n.includes("angiel") || n.includes("niemiec") || n.includes("język") || n.includes("jezyk")) {
+    return IconLanguage
+  }
+  return IconBook
+}
+
 export function TutorDetailsView({
   tutor,
   defaultTutorRate,
@@ -183,63 +206,6 @@ export function TutorDetailsView({
       email: student.parent_email,
       phone: student.parent_phone,
     }
-  }
-
-  // Pobierz przedmioty ucznia
-  const renderStudentSubjects = (student: StudentWithRelations) => {
-    const assignments = (student.student_assignments || []).filter(
-      (a) => a.subjects && a.subject_levels
-    )
-
-    if (assignments.length === 0) {
-      return <span className="text-muted-foreground">-</span>
-    }
-
-    const map = new Map<
-      string,
-      {
-        subject: { id: string; name: string; color?: string | null }
-        levels: string[]
-      }
-    >()
-
-    for (const a of assignments) {
-      const subject = a.subjects
-      const level = a.subject_levels
-      if (!subject || !level) continue
-
-      const existing = map.get(subject.id)
-      if (!existing) {
-        map.set(subject.id, {
-          subject,
-          levels: [level.level_name],
-        })
-      } else if (!existing.levels.includes(level.level_name)) {
-        existing.levels.push(level.level_name)
-      }
-    }
-
-    const grouped = Array.from(map.values())
-    if (grouped.length === 0) {
-      return <span className="text-muted-foreground">-</span>
-    }
-
-    return (
-      <div className="flex flex-wrap gap-2">
-        {grouped.map(({ subject, levels }) => (
-          <div key={subject.id} className="flex flex-wrap items-center gap-2">
-            <SubjectBadge subject={subject} className="text-sm px-2 py-0.5" />
-            {levels
-              .sort((a, b) => a.localeCompare(b, 'pl'))
-              .map((lvl) => (
-                <Badge key={`${subject.id}-${lvl}`} variant="outline" className="text-sm px-2 py-0.5">
-                  {lvl}
-                </Badge>
-              ))}
-          </div>
-        ))}
-      </div>
-    )
   }
 
   // Formatuj przedmioty tutora do wyświetlenia
@@ -460,191 +426,416 @@ export function TutorDetailsView({
   const effectiveHourlyRate = tutor.hourly_rate ?? defaultTutorRate
   const hourlyRateText =
     effectiveHourlyRate === null || effectiveHourlyRate === undefined
-      ? '-'
+      ? "-"
       : `${effectiveHourlyRate.toFixed(0)} zł/h`
 
+  const isAvailableForSubmissions = tutor.public_booking_enabled !== false
+  const heroSubtitle =
+    tutor.bio?.trim() ||
+    (tutorSubjectsGrouped.length > 0
+      ? tutorSubjectsGrouped
+          .map(({ subject, levels }) =>
+            levels.length > 0 ? `${subject.name} (${levels.join(", ")})` : subject.name
+          )
+          .join(" · ")
+      : "Brak opisu profilu")
+
+  const copyToClipboard = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.success(`Skopiowano: ${label}`)
+    } catch {
+      toast.error("Nie udało się skopiować do schowka")
+    }
+  }
+
+  const scrollToReservation = () => {
+    document.getElementById("rezerwacja")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  const renderStudentRowData = (student: StudentWithRelations) => {
+    const parentInfo = getPrimaryParentInfo(student)
+
+    const dialogStudentParents = (student.student_parents || [])
+      .filter((sp) => !!sp.parents)
+      .map((sp) => ({
+        id: sp.id,
+        is_primary: sp.is_primary,
+        parents: {
+          id: sp.parents!.id,
+          first_name: sp.parents!.first_name,
+          last_name: sp.parents!.last_name,
+          email: sp.parents!.email,
+          phone: sp.parents!.phone,
+          parent_type: "parent",
+        },
+      }))
+
+    const assignmentLevels = (student.student_assignments || []).filter(
+      (a) => a.subjects && a.subject_levels
+    )
+
+    const dialogStudentSubjects = Array.from(
+      new Set(
+        assignmentLevels
+          .map((a) => a.subject_levels!.id)
+          .filter((id): id is string => !!id)
+      )
+    )
+
+    const subjectsMap = new Map<
+      string,
+      {
+        id: string
+        name: string
+        color?: string | null
+        subject_levels: {
+          id: string
+          level_name: string
+          level_order: number
+          price_per_hour: number
+        }[]
+      }
+    >()
+
+    assignmentLevels.forEach((a) => {
+      const subject = a.subjects
+      const level = a.subject_levels
+      if (!subject || !level) return
+
+      const existing = subjectsMap.get(subject.id)
+      if (!existing) {
+        subjectsMap.set(subject.id, {
+          id: subject.id,
+          name: subject.name,
+          color: (subject as { color?: string | null }).color ?? null,
+          subject_levels: [
+            {
+              id: level.id,
+              level_name: level.level_name,
+              level_order: 0,
+              price_per_hour: 0,
+            },
+          ],
+        })
+      } else if (!existing.subject_levels.some((l) => l.id === level.id)) {
+        existing.subject_levels.push({
+          id: level.id,
+          level_name: level.level_name,
+          level_order: 0,
+          price_per_hour: 0,
+        })
+      }
+    })
+
+    const subjectSummary =
+      assignmentLevels.length === 0
+        ? "-"
+        : Array.from(subjectsMap.values())
+            .map((s) => {
+              const levels = s.subject_levels
+                .map((l) => l.level_name)
+                .sort((a, b) => a.localeCompare(b, "pl"))
+                .join(", ")
+              return levels ? `${s.name} · ${levels}` : s.name
+            })
+            .join("; ")
+
+    return {
+      parentInfo,
+      dialogStudentParents,
+      dialogStudentSubjects,
+      dialogAllSubjects: Array.from(subjectsMap.values()),
+      subjectSummary,
+    }
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Przycisk powrotu */}
-      <div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => router.push('/dashboard/tutorzy')}
-          className="mb-4"
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        <button
+          type="button"
+          onClick={() => router.push("/dashboard/tutorzy")}
+          className="inline-flex items-center gap-1 transition-colors hover:text-primary"
         >
-          <IconArrowLeft className="mr-2 h-4 w-4" />
-          Powrót do listy tutorów
-        </Button>
+          <IconArrowLeft className="h-4 w-4" />
+          Lista tutorów
+        </button>
+        <span className="text-border" aria-hidden="true">
+          /
+        </span>
+        <h1 className="text-base font-semibold text-foreground">Szczegóły tutora</h1>
       </div>
 
-      {/* Informacje o tutorze */}
-      <Card data-tour="tutor-detail-header">
-        <CardHeader className="flex flex-row items-start justify-between">
-          <CardTitle>Informacje o tutorze</CardTitle>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-9 w-9"
-                aria-label="Opcje tutora"
-              >
-                <IconDotsVertical className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setEditDialogOpen(true)}>
-                <IconPencil className="mr-2 h-4 w-4" />
-                Edytuj
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Imię i nazwisko</p>
-              <p className="text-lg font-semibold">{tutor.full_name}</p>
+      {/* Zone 1: Hero */}
+      <section
+        data-tour="tutor-detail-header"
+        aria-label="Podsumowanie tutora"
+        className="rounded-xl border bg-card p-6"
+      >
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-secondary text-lg font-semibold text-secondary-foreground">
+              {getInitials(tutor.full_name)}
             </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">{LABELS.clientSubmissions}</p>
-              <div className="mt-1 inline-flex items-center gap-2">
-                {tutor.public_booking_enabled === false ? (
-                  <>
-                    <span className="h-2.5 w-2.5 rounded-full bg-red-600" aria-hidden="true" />
-                    <span className="text-lg font-semibold">Niedostępny</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                    <span className="text-lg font-semibold">Dostępny</span>
-                  </>
-                )}
-              </div>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Email</p>
-              <p className="text-lg">{tutor.email}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Telefon</p>
-              <p className="text-lg">{tutor.phone || '-'}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Messenger</p>
-              {tutor.messenger_url ? (
-                <a
-                  href={tutor.messenger_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-lg text-primary underline-offset-4 hover:underline break-all"
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-2xl font-bold tracking-tight text-foreground">
+                  {tutor.full_name}
+                </h2>
+                <span
+                  role="status"
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+                    isAvailableForSubmissions
+                      ? "bg-emerald-100 text-emerald-900"
+                      : "bg-red-100 text-red-900"
+                  )}
                 >
-                  {tutor.messenger_url}
-                </a>
-              ) : (
-                <p className="text-lg">-</p>
-              )}
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Stawka godzinowa</p>
-              <p className="text-lg">{hourlyRateText}</p>
-            </div>
-            {tutor.bio && (
-              <div className="md:col-span-2">
-                <p className="text-sm font-medium text-muted-foreground">Bio</p>
-                <p className="text-lg">{tutor.bio}</p>
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      isAvailableForSubmissions ? "bg-emerald-700" : "bg-red-700"
+                    )}
+                    aria-hidden="true"
+                  />
+                  {isAvailableForSubmissions
+                    ? "Dostępny na zgłoszenia"
+                    : "Niedostępny na zgłoszenia"}
+                </span>
               </div>
-            )}
-            <div className="md:col-span-2">
-              <p className="text-sm font-medium text-muted-foreground">Przedmioty</p>
-              {tutorSubjectsGrouped.length === 0 ? (
-                <p className="text-lg text-muted-foreground">Brak przypisanych przedmiotów</p>
-              ) : (
-                <div className="mt-2 flex flex-col gap-2">
-                  {tutorSubjectsGrouped.map(({ subject, levels }) => (
-                    <div key={subject.id ?? subject.name} className="flex flex-wrap items-center gap-2">
-                      <SubjectBadge subject={subject} className="text-sm px-2 py-0.5" />
-                      {levels.map((level) => (
-                        <Badge key={level} variant="outline" className="text-sm px-2 py-0.5">
-                          {level}
-                        </Badge>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              )}
+              <p className="line-clamp-2 text-sm text-muted-foreground">{heroSubtitle}</p>
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Dostępność w tygodniu */}
-      <Card data-tour="tutor-availability">
-        <CardHeader>
-          <CardTitle>Dostępność w tygodniu</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Kliknij zielony slot, aby zarezerwować lekcję. Kliknij fioletowy lub żółty, aby anulować rezerwację.
-          </p>
-        </CardHeader>
-        <CardContent>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-6 sm:flex-nowrap xl:justify-end">
+            <div className="flex items-center gap-4">
+              <div>
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                  Stawka
+                </p>
+                <p className="text-lg font-semibold tabular-nums text-foreground">
+                  {hourlyRateText}
+                </p>
+              </div>
+              <div className="h-8 w-px bg-border" aria-hidden="true" />
+              <div>
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                  Wolne sloty
+                </p>
+                <p className="text-lg font-semibold tabular-nums text-emerald-700">
+                  {availableSlotsCount}
+                </p>
+              </div>
+              <div className="h-8 w-px bg-border" aria-hidden="true" />
+              <div>
+                <p className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                  Uczniowie
+                </p>
+                <p className="text-lg font-semibold tabular-nums text-foreground">
+                  {students.length}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <Button onClick={scrollToReservation} className="gap-2">
+                <IconCalendarPlus className="h-4 w-4" />
+                Zapisz ucznia
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9"
+                    aria-label="Więcej akcji dla tutora"
+                  >
+                    <IconDotsVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => setEditDialogOpen(true)}>
+                    <IconPencil className="mr-2 h-4 w-4" />
+                    Edytuj
+                  </DropdownMenuItem>
+                  {!availability && (
+                    <DropdownMenuItem onClick={() => setAvailabilityReminderOpen(true)}>
+                      <IconMail className="mr-2 h-4 w-4" />
+                      {AVAILABILITY_LABELS.sendAvailabilityReminderButton}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Zone 2: Contact / Subjects / Bio + Availability */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="flex flex-col gap-6 lg:col-span-4">
+          <article className="flex flex-col gap-4 rounded-xl border bg-card p-6">
+            <header>
+              <h3 className="text-lg font-semibold text-foreground">Kontakt</h3>
+            </header>
+            <dl className="flex flex-col gap-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                    Adres e-mail
+                  </dt>
+                  <dd className="break-all text-sm text-foreground">{tutor.email}</dd>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  aria-label="Kopiuj adres e-mail"
+                  onClick={() => copyToClipboard(tutor.email, tutor.email)}
+                >
+                  <IconCopy className="h-4 w-4" />
+                </Button>
+              </div>
+
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <dt className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                    Telefon
+                  </dt>
+                  <dd className="text-sm tabular-nums text-foreground">
+                    {tutor.phone?.trim() || "—"}
+                  </dd>
+                </div>
+                {tutor.phone?.trim() ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
+                    aria-label="Kopiuj numer telefonu"
+                    onClick={() => copyToClipboard(tutor.phone!.trim(), tutor.phone!.trim())}
+                  >
+                    <IconCopy className="h-4 w-4" />
+                  </Button>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between border-t pt-3">
+                <div>
+                  <dt className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                    Messenger
+                  </dt>
+                  <dd>
+                    {tutor.messenger_url ? (
+                      <a
+                        href={tutor.messenger_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                      >
+                        Otwórz czat na Facebooku
+                        <IconExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">Brak linku</span>
+                    )}
+                  </dd>
+                </div>
+              </div>
+            </dl>
+          </article>
+
+          <article className="flex flex-col gap-4 rounded-xl border bg-card p-6">
+            <header>
+              <h3 className="text-lg font-semibold text-foreground">Przedmioty i poziomy</h3>
+            </header>
+            {tutorSubjectsGrouped.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Brak przypisanych przedmiotów</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {tutorSubjectsGrouped.map(({ subject, levels }) => {
+                  const Icon = subjectIcon(subject.name)
+                  return (
+                    <div
+                      key={subject.id ?? subject.name}
+                      className="flex items-center gap-2 rounded-lg border bg-muted/40 p-2"
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border bg-card">
+                        <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
+                      </div>
+                      <div className="flex min-w-0 flex-col">
+                        <span className="text-sm font-semibold text-foreground">
+                          {subject.name}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {levels.join(" · ")}
+                        </span>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </article>
+
+          <article className="flex flex-col gap-2 rounded-xl border bg-card p-6">
+            <header>
+              <h3 className="text-lg font-semibold text-foreground">O tutorze</h3>
+            </header>
+            <p className="max-w-prose text-pretty text-sm leading-relaxed text-foreground">
+              {tutor.bio?.trim() || "Brak opisu tutora."}
+            </p>
+          </article>
+        </div>
+
+        <section
+          id="rezerwacja"
+          data-tour="tutor-availability"
+          className="flex flex-col gap-4 rounded-xl border bg-card p-6 lg:col-span-8"
+        >
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg font-semibold text-foreground">Dostępność w tygodniu</h3>
+                {availability ? (
+                  <span className="inline-flex items-center rounded-md bg-muted px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+                    Wersja {availability.template.version} · Aktywna
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {availability
+                  ? `Kliknij zielony slot, aby zarezerwować lekcję. Ostatnia aktualizacja: ${formatDate(availability.template.updated_at)}.`
+                  : "Brak aktywnego grafiku dostępności."}
+              </p>
+            </div>
+            {availability ? (
+              <span className="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
+                {availableSlotsCount} slotów · {weeklyHours.toFixed(0)}h/tyg.
+              </span>
+            ) : null}
+          </div>
+
           {availability ? (
-            <div className="space-y-4">
-              {/* Info i statystyki */}
-              <div className="flex items-center justify-between flex-wrap gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary">
-                      Wersja {availability.template.version}
-                    </Badge>
-                    <Badge variant="outline">
-                      Aktywna
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    Ostatnia aktualizacja: {formatDate(availability.template.updated_at)}
-                  </p>
-                </div>
-
-                {/* Statystyki */}
-                <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                  <span>
-                    Dostępne sloty:{' '}
-                    <strong className="text-foreground">
-                      {availableSlotsCount}
-                    </strong>
-                  </span>
-                  <span>•</span>
-                  <span>
-                    Godziny tygodniowo:{' '}
-                    <strong className="text-foreground">
-                      {weeklyHours.toFixed(0)}h
-                    </strong>
-                  </span>
-                </div>
-              </div>
-
-              <div className="w-full overflow-x-auto pb-1">
-                <TimeSlotGrid
-                  slots={availability.slots.map((slot) => ({
-                    day: slot.day_of_week,
-                    startTime: slot.start_time,
-                    endTime: slot.end_time,
-                    isAvailable: slot.is_available,
-                  }))}
-                  onSlotToggle={handleSlotClick}
-                  isEditing={false}
-                  bookedSlots={bookedSlots}
-                />
-              </div>
+            <div className="w-full overflow-x-auto pb-1">
+              <TimeSlotGrid
+                slots={availability.slots.map((slot) => ({
+                  day: slot.day_of_week,
+                  startTime: slot.start_time,
+                  endTime: slot.end_time,
+                  isAvailable: slot.is_available,
+                }))}
+                onSlotToggle={handleSlotClick}
+                isEditing={false}
+                bookedSlots={bookedSlots}
+              />
             </div>
           ) : (
             <div className="flex flex-col items-center gap-4 py-8 text-center text-muted-foreground">
               <p>Brak danych o dostępności dla tego tutora</p>
-              <Button
-                variant="outline"
-                onClick={() => setAvailabilityReminderOpen(true)}
-              >
+              <Button variant="outline" onClick={() => setAvailabilityReminderOpen(true)}>
                 <IconMail className="mr-2 h-4 w-4" />
                 {AVAILABILITY_LABELS.sendAvailabilityReminderButton}
               </Button>
@@ -653,159 +844,89 @@ export function TutorDetailsView({
 
           <div
             data-tour="tutor-reservation-guide"
-            className="mt-4 rounded-md border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground space-y-1"
+            className="flex items-start gap-2 rounded-lg border bg-muted/40 px-4 py-3"
           >
-            <p className="font-medium text-foreground">Jak zapisać ucznia na zajęcia</p>
-            <p>1. Kliknij <strong className="text-foreground">zielony slot</strong> w grafiku powyżej.</p>
-            <p>2. Wybierz ucznia (istniejący lub nowy) oraz przedmiot i poziom.</p>
-            <p>3. Ustaw rezerwację cykliczną lub jednorazową i kliknij <strong className="text-foreground">Zarezerwuj</strong>.</p>
-            <p>4. Wyślij rodzicowi link PayU — po opłaceniu wpłata pojawi się w <strong className="text-foreground">historii płatności</strong>.</p>
+            <IconInfoCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              <strong className="font-medium text-foreground">Zapis ucznia:</strong> Kliknij
+              zielony slot → wybierz ucznia i tryb (cykliczny/jednorazowy) → wyślij link PayU
+              rodzicowi.
+            </p>
           </div>
-        </CardContent>
-      </Card>
+        </section>
+      </div>
 
-      {/* Lista uczniów */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
+      {/* Zone 3: Students */}
+      <section aria-label="Przypisani uczniowie" className="flex flex-col gap-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-foreground">
             Uczniowie ({students.length})
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {students.length === 0 ? (
-            <div className="py-8 text-center text-muted-foreground">
-              Brak przypisanych uczniów
-            </div>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Imię i nazwisko</TableHead>
-                    <TableHead>Email rodzica</TableHead>
-                    <TableHead>Telefon rodzica</TableHead>
-                    <TableHead>Przedmioty</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {students.map((student) => {
-                    const parentInfo = getPrimaryParentInfo(student)
+          </h3>
+        </div>
 
-                    // Dane dla dialogu ucznia – rodzice
-                    const dialogStudentParents =
-                      (student.student_parents || [])
-                        .filter((sp) => !!sp.parents)
-                        .map((sp) => ({
-                          id: sp.id,
-                          is_primary: sp.is_primary,
-                          parents: {
-                            id: sp.parents!.id,
-                            first_name: sp.parents!.first_name,
-                            last_name: sp.parents!.last_name,
-                            email: sp.parents!.email,
-                            phone: sp.parents!.phone,
-                            // StudentDialog oczekuje pola parent_type, ale w tym widoku
-                            // nie korzystamy z niego – ustawiamy neutralną wartość
-                            parent_type: "parent",
-                          },
-                        }))
+        {students.length === 0 ? (
+          <div className="rounded-xl border bg-card px-6 py-10 text-center text-sm text-muted-foreground">
+            Brak przypisanych uczniów
+          </div>
+        ) : (
+          <div className="w-full overflow-x-auto rounded-xl border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableHead>Uczeń</TableHead>
+                  <TableHead>Email rodzica</TableHead>
+                  <TableHead>Telefon rodzica</TableHead>
+                  <TableHead>Przedmiot i poziom</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {students.map((student) => {
+                  const {
+                    parentInfo,
+                    dialogStudentParents,
+                    dialogStudentSubjects,
+                    dialogAllSubjects,
+                    subjectSummary,
+                  } = renderStudentRowData(student)
+                  const fullName = `${student.first_name} ${student.last_name}`.trim()
 
-                    // Dane dla dialogu ucznia – przedmioty
-                    const assignmentLevels =
-                      (student.student_assignments || []).filter(
-                        (a) => a.subjects && a.subject_levels
-                      )
-
-                    const dialogStudentSubjects = Array.from(
-                      new Set(
-                        assignmentLevels
-                          .map((a) => a.subject_levels!.id)
-                          .filter((id): id is string => !!id)
-                      )
-                    )
-
-                    const subjectsMap = new Map<
-                      string,
-                      {
-                        id: string
-                        name: string
-                        color?: string | null
-                        subject_levels: {
-                          id: string
-                          level_name: string
-                          level_order: number
-                          price_per_hour: number
-                        }[]
-                      }
-                    >()
-
-                    assignmentLevels.forEach((a) => {
-                      const subject = a.subjects
-                      const level = a.subject_levels
-                      if (!subject || !level) return
-
-                      const existing = subjectsMap.get(subject.id)
-                      if (!existing) {
-                        subjectsMap.set(subject.id, {
-                          id: subject.id,
-                          name: subject.name,
-                          // Kolor może nie być dostępny, ale SubjectBadge sobie poradzi bez niego
-                          color: (subject as any).color ?? null,
-                          subject_levels: [
-                            {
-                              id: level.id,
-                              level_name: level.level_name,
-                              // W tym widoku nie korzystamy z kolejności ani stawki,
-                              // ale typ w StudentDialog ich wymaga
-                              level_order: 0,
-                              price_per_hour: 0,
-                            },
-                          ],
-                        })
-                      } else if (
-                        !existing.subject_levels.some(
-                          (l) => l.id === level.id
-                        )
-                      ) {
-                        existing.subject_levels.push({
-                          id: level.id,
-                          level_name: level.level_name,
-                          level_order: 0,
-                          price_per_hour: 0,
-                        })
-                      }
-                    })
-
-                    const dialogAllSubjects = Array.from(subjectsMap.values())
-
-                    return (
-                      <TableRow key={student.id}>
-                        <TableCell className="font-medium">
+                  return (
+                    <TableRow key={student.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-muted-foreground">
+                            {getInitials(fullName)}
+                          </span>
                           <StudentNameLink
                             student={student}
                             studentParents={dialogStudentParents}
                             studentSubjects={dialogStudentSubjects}
                             allSubjects={dialogAllSubjects}
                           />
-                        </TableCell>
-                        <TableCell>{parentInfo.email}</TableCell>
-                        <TableCell>
-                          {parentInfo.phone?.trim() ? (
-                            parentInfo.phone
-                          ) : (
-                            <Badge variant="destructive">brak telefonu</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>{renderStudentSubjects(student)}</TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">
+                        {parentInfo.email?.trim() || "Brak emaila"}
+                      </TableCell>
+                      <TableCell>
+                        {parentInfo.phone?.trim() ? (
+                          <span className="text-sm tabular-nums">{parentInfo.phone}</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-900">
+                            <IconPhoneOff className="h-3.5 w-3.5" aria-hidden="true" />
+                            Brak telefonu
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm text-foreground">{subjectSummary}</TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </section>
       <TutorDetailDialog
         open={editDialogOpen}
         onClose={() => setEditDialogOpen(false)}

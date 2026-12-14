@@ -47,6 +47,7 @@ import type { NotificationChannel } from '@/lib/types/notifications'
 import { toast } from 'sonner'
 import { IconCreditCard, IconArrowUp, IconArrowDown, IconArrowsSort } from '@tabler/icons-react'
 import { StudentNameLink } from '@/components/student-name-link'
+import { TutorNameLink } from '@/components/tutor-name-link'
 
 interface Student {
   id: string
@@ -625,9 +626,13 @@ export function DeclarationBillingsTable({
                       <TableCell className="px-2">
                         {billing.tutors && billing.tutors.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
-                            {billing.tutors.map((tutor, idx) => (
-                              <Badge key={idx} variant="outline" className="text-[11px] px-1.5 py-0.5">
-                                {tutor.full_name}
+                            {billing.tutors.map((tutor) => (
+                              <Badge key={tutor.id} variant="outline" className="text-[11px] px-1.5 py-0.5">
+                                <TutorNameLink
+                                  tutorId={tutor.id}
+                                  name={tutor.full_name}
+                                  className="text-[11px]"
+                                />
                               </Badge>
                             ))}
                           </div>
@@ -691,7 +696,11 @@ export function DeclarationBillingsTable({
                                   key={th.tutor_id}
                                   className="text-sm"
                                 >
-                                  <span className="font-medium">{th.tutor_name}</span>{' '}
+                                  <TutorNameLink
+                                    tutorId={th.tutor_id}
+                                    name={th.tutor_name}
+                                    className="font-medium"
+                                  />{' '}
                                   <span className="text-muted-foreground">—</span>{' '}
                                   <span className="whitespace-nowrap">{formatHours(th.hours)} h</span>
                                 </div>

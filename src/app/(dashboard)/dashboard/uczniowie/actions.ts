@@ -109,29 +109,33 @@ export async function createStudent(
 
   if (error) throw error
 
-  // Create and link parent if parentData is provided
+  // Create and link parent if parentData is provided (canonical DB helper)
   if (parentData && (parentData.email || parentData.first_name || parentData.last_name)) {
     if (!parentData.email) {
       console.warn('[createStudent] Parent email is required, skipping parent creation')
     } else {
       try {
-        const parent = await createParent({
-          first_name: parentData.first_name || 'Rodzic',
-          last_name: parentData.last_name || data.last_name,
-          email: parentData.email,
-          phone: parentData.phone || '',
-          parent_type: 'other',
-        })
+        const email = parentData.email.trim().toLowerCase()
+        await supabase
+          .from('students')
+          .update({
+            parent_email: email,
+            parent_phone: parentData.phone?.trim() || null,
+          })
+          .eq('id', student.id)
 
-        const linkResult = await linkParentToStudentAction(parent.id, student.id, true)
-        if (!linkResult.success) {
-          console.error('[createStudent] Error linking parent to student:', linkResult.message)
-          // Don't throw - student was already created, just log the error
+        const { error: ensureError } = await supabase.rpc('ensure_parent_link_for_student', {
+          p_student_id: student.id,
+          p_email: email,
+          p_phone: parentData.phone || null,
+          p_first_name: parentData.first_name || 'Rodzic',
+          p_last_name: parentData.last_name || data.last_name,
+        })
+        if (ensureError) {
+          console.error('[createStudent] Error creating/linking parent:', ensureError)
         }
       } catch (error) {
         console.error('[createStudent] Error creating/linking parent:', error)
-        // Don't throw - student was already created, just log the error
-        // The error might be that parent already exists, which is fine
       }
     }
   }

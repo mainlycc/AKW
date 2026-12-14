@@ -49,6 +49,7 @@ import {
   PaginationPrevious,
 } from '@/components/ui/pagination'
 import { StudentNameLink } from '@/components/student-name-link'
+import { TutorNameLink } from '@/components/tutor-name-link'
 import type { NotificationChannel } from '@/lib/types/notifications'
 
 interface Student {
@@ -581,9 +582,13 @@ export function BillingTable({
                   <TableCell>
                     {billing.tutors && billing.tutors.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
-                        {billing.tutors.map((tutor, idx) => (
-                          <Badge key={idx} variant="outline" className="text-xs">
-                            {tutor.full_name}
+                        {billing.tutors.map((tutor) => (
+                          <Badge key={tutor.id} variant="outline" className="text-xs">
+                            <TutorNameLink
+                              tutorId={tutor.id}
+                              name={tutor.full_name}
+                              className="text-xs"
+                            />
                           </Badge>
                         ))}
                       </div>

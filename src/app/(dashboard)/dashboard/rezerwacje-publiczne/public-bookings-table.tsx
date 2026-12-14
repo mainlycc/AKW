@@ -20,6 +20,8 @@ import { Input } from '@/components/ui/input'
 import { IconTrash } from '@tabler/icons-react'
 import { updateBookingsStatus, deleteBookings } from './actions'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { StudentNameLink } from '@/components/student-name-link'
+import { TutorNameLink } from '@/components/tutor-name-link'
 import {
   Pagination,
   PaginationContent,
@@ -318,9 +320,19 @@ export function PublicBookingsTable({ bookings }: PublicBookingsTableProps) {
                   </TableCell>
                 <TableCell className="text-sm">{subjectLabel}</TableCell>
                 <TableCell className="font-medium">
-                  {booking.tutor?.full_name ?? '—'}
+                  {booking.tutor?.id && booking.tutor.full_name ? (
+                    <TutorNameLink tutorId={booking.tutor.id} name={booking.tutor.full_name} />
+                  ) : (
+                    '—'
+                  )}
                 </TableCell>
-                <TableCell>{studentLabel}</TableCell>
+                <TableCell>
+                  {booking.student?.id ? (
+                    <StudentNameLink student={booking.student} isAdmin className="font-medium" />
+                  ) : (
+                    studentLabel
+                  )}
+                </TableCell>
                 <TableCell>
                   {formatDateTime(booking.request_date, booking.start_time)} &ndash; {formatTime(booking.end_time)}
                 </TableCell>

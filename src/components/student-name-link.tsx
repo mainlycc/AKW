@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Student } from '@/lib/types/database.types'
+import { getUserProfile } from '@/lib/actions/auth'
 import { getStudentWithRelations, getAllParentsForSelectAction, getAllSubjectsWithLevelsAction } from '@/app/(dashboard)/dashboard/uczniowie/actions'
 
 const StudentDialog = dynamic(
@@ -83,6 +84,10 @@ export function StudentNameLink({
 }: StudentNameLinkProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [loadingRelations, setLoadingRelations] = useState(false)
+  const [resolvedIsAdmin, setResolvedIsAdmin] = useState(isAdmin)
+  const [resolvedIsTutor, setResolvedIsTutor] = useState(isTutor)
+  const [resolvedTutorId, setResolvedTutorId] = useState(tutorId)
+  const [resolvedCurrentUserId, setResolvedCurrentUserId] = useState(currentUserId)
 
   type ParentsArr = NonNullable<StudentNameLinkProps['studentParents']>
   type NotesArr = NonNullable<StudentNameLinkProps['studentNotes']>
@@ -100,6 +105,38 @@ export function StudentNameLink({
     e.stopPropagation()
     setDialogOpen(true)
   }
+
+  useEffect(() => {
+    setResolvedIsAdmin(isAdmin)
+    setResolvedIsTutor(isTutor)
+    setResolvedTutorId(tutorId)
+    setResolvedCurrentUserId(currentUserId)
+  }, [isAdmin, isTutor, tutorId, currentUserId])
+
+  useEffect(() => {
+    if (!dialogOpen) return
+    if (isAdmin || isTutor) return
+
+    let alive = true
+    const run = async () => {
+      try {
+        const profile = await getUserProfile()
+        if (!alive || !profile) return
+        setResolvedIsAdmin(profile.role === 'admin')
+        setResolvedIsTutor(profile.role === 'tutor')
+        setResolvedCurrentUserId(profile.id)
+        if (profile.role === 'tutor') {
+          setResolvedTutorId(profile.id)
+        }
+      } catch (err) {
+        console.error('[StudentNameLink] role resolve error:', err)
+      }
+    }
+    run()
+    return () => {
+      alive = false
+    }
+  }, [dialogOpen, isAdmin, isTutor])
 
   // Konwertuj student na pełny obiekt Student, jeśli to możliwe
   const fullStudent: Student | null = student && 'id' in student && 'first_name' in student && 'last_name' in student
@@ -185,11 +222,11 @@ export function StudentNameLink({
           studentSubjects={loadedSubjects}
           allParents={loadedAllParents}
           allSubjects={loadedAllSubjects}
-          isTutor={isTutor}
-          isAdmin={isAdmin}
-          tutorId={tutorId}
+          isTutor={resolvedIsTutor}
+          isAdmin={resolvedIsAdmin}
+          tutorId={resolvedTutorId}
           tutorSubjectLevels={tutorSubjectLevels}
-          currentUserId={currentUserId}
+          currentUserId={resolvedCurrentUserId}
         />
       ) : null}
       {loadingRelations ? null : null}

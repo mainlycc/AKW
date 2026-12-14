@@ -78,6 +78,8 @@ export interface TutoringSession {
   notes: string | null
   status: SessionStatus
   created_by: string
+  /** FK to cyclic booked_slots rule; null = one-off / manual session */
+  booked_slot_id: string | null
   created_at: string
   updated_at: string
 }
@@ -89,6 +91,26 @@ export interface TutorInvitation {
   status: InvitationStatus
   created_by: string
   expires_at: string
+  created_at: string
+  updated_at: string
+}
+
+export type ScoreReportStatus = 'pending' | 'sent'
+
+export type ScoreReportSentChannel = 'email' | 'sms' | 'both'
+
+export interface StudentScoreReport {
+  id: string
+  student_id: string
+  tutor_id: string
+  assignment_id: string | null
+  score_percent: number
+  description: string
+  notes: string | null
+  status: ScoreReportStatus
+  sent_at: string | null
+  sent_by: string | null
+  sent_channel: ScoreReportSentChannel | null
   created_at: string
   updated_at: string
 }

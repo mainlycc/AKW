@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { IconX } from "@tabler/icons-react"
 import { cn, formatHours } from "@/lib/utils"
+import { StudentNameLink } from "@/components/student-name-link"
 import type { DeclarationEntry } from "./actions"
 
 interface DeclarationCalendarProps {
@@ -164,15 +165,18 @@ export function DeclarationCalendar({
             ) : (
               Object.entries(studentHours).map(([studentId, hours]) => {
                 const student = students.find(s => s.id === studentId)
-                const studentName = student 
-                  ? `${student.first_name} ${student.last_name}`
-                  : 'Nieznany'
                 const lessonCount = entries.filter(e => e.student_id === studentId).length
                 
                 return (
                   <div key={studentId} className="flex justify-between items-center py-2 border-b last:border-0">
                     <div>
-                      <p className="font-medium">{studentName}</p>
+                      <p className="font-medium">
+                        {student ? (
+                          <StudentNameLink student={student} isTutor className="font-medium" />
+                        ) : (
+                          'Nieznany'
+                        )}
+                      </p>
                       <p className="text-sm text-muted-foreground">
                         {lessonCount} {lessonCount === 1 ? 'lekcja' : lessonCount < 5 ? 'lekcje' : 'lekcji'}
                       </p>

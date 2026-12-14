@@ -1,8 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { TutorNameLink } from '@/components/tutor-name-link'
 import { toast } from 'sonner'
 import { IconDownload } from '@tabler/icons-react'
 
@@ -296,9 +296,11 @@ export function TutorSettlementsTable() {
                     />
                   </TableCell>
                   <TableCell>
-                    <Button variant="link" className="h-auto p-0 font-medium" asChild>
-                      <Link href={`/dashboard/tutorzy/${r.tutor_id}`}>{r.tutor_name}</Link>
-                    </Button>
+                    <TutorNameLink
+                      tutorId={r.tutor_id}
+                      name={r.tutor_name}
+                      className="font-medium"
+                    />
                   </TableCell>
                   <TableCell>
                     {months[r.month - 1]} {r.year}

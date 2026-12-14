@@ -18,6 +18,8 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { formatHours } from "@/lib/utils"
+import { StudentNameLink } from "@/components/student-name-link"
+import { TutorNameLink } from "@/components/tutor-name-link"
 
 interface DeclarationEntry {
   id: string
@@ -25,6 +27,7 @@ interface DeclarationEntry {
   start_time: string
   duration_minutes: number
   students: {
+    id: string
     first_name: string
     last_name: string
   }
@@ -68,11 +71,11 @@ export function DeclarationDetailDialog({
 
   // Group entries by student
   const entriesByStudent = declaration.monthly_declaration_entries.reduce((acc, entry) => {
-    const studentName = `${entry.students.first_name} ${entry.students.last_name}`
-    if (!acc[studentName]) {
-      acc[studentName] = []
+    const studentKey = entry.students.id || `${entry.students.first_name} ${entry.students.last_name}`
+    if (!acc[studentKey]) {
+      acc[studentKey] = []
     }
-    acc[studentName].push(entry)
+    acc[studentKey].push(entry)
     return acc
   }, {} as Record<string, DeclarationEntry[]>)
 
@@ -82,7 +85,11 @@ export function DeclarationDetailDialog({
         <DialogHeader>
           <DialogTitle>{LABELS.nextMonthPlanDetails}</DialogTitle>
           <DialogDescription>
-            {declaration.profiles.full_name} - {months[declaration.month - 1]} {declaration.year}
+            <TutorNameLink
+              tutorId={declaration.profiles.id}
+              name={declaration.profiles.full_name}
+            />{' '}
+            - {months[declaration.month - 1]} {declaration.year}
           </DialogDescription>
         </DialogHeader>
 
@@ -110,13 +117,20 @@ export function DeclarationDetailDialog({
           {/* Entries grouped by student */}
           <div className="space-y-4">
             <h3 className="font-semibold">Zaplanowane lekcje</h3>
-            {Object.entries(entriesByStudent).map(([studentName, entries]) => {
+            {Object.entries(entriesByStudent).map(([studentKey, entries]) => {
               const studentHours = entries.reduce((sum, e) => sum + (e.duration_minutes / 60), 0)
+              const student = entries[0]?.students
               
               return (
-                <div key={studentName} className="space-y-2">
+                <div key={studentKey} className="space-y-2">
                   <div className="flex justify-between items-center">
-                    <h4 className="font-medium">{studentName}</h4>
+                    <h4 className="font-medium">
+                      {student?.id ? (
+                        <StudentNameLink student={student} isAdmin className="font-medium" />
+                      ) : (
+                        `${student?.first_name || ''} ${student?.last_name || ''}`.trim() || studentKey
+                      )}
+                    </h4>
                     <Badge variant="outline">{formatHours(studentHours)} h</Badge>
                   </div>
                   <div className="rounded-md border">

@@ -17,6 +17,7 @@ import { LABELS } from "@/lib/labels/reports-declarations"
 import { updateReportPeriod } from "./actions"
 import { toast } from "sonner"
 import { IconPencil } from "@tabler/icons-react"
+import { StudentNameLink } from "@/components/student-name-link"
 import {
   Table,
   TableBody,
@@ -30,6 +31,7 @@ interface ReportEntry {
   id: string
   hours: number
   students: {
+    id: string
     first_name: string
     last_name: string
   }
@@ -43,6 +45,7 @@ interface MonthlyReport {
   total_hours: number
   total_amount: number | null
   profiles: {
+    id?: string
     full_name: string
     hourly_rate: number | null
   }
@@ -231,7 +234,7 @@ export function ReportDetailDialog({ open, onClose, report }: ReportDetailDialog
                   {report.monthly_report_entries.map((entry) => (
                     <TableRow key={entry.id}>
                       <TableCell>
-                        {entry.students.first_name} {entry.students.last_name}
+                        <StudentNameLink student={entry.students} isAdmin className="font-medium" />
                       </TableCell>
                       <TableCell className="text-right">{formatHours(entry.hours)} h</TableCell>
                     </TableRow>

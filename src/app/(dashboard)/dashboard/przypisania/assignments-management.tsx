@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { StudentNameLink } from "@/components/student-name-link"
+import { TutorNameLink } from "@/components/tutor-name-link"
 
 interface Assignment {
   id: string
@@ -149,7 +150,12 @@ export function AssignmentsManagement({
                       className="font-medium"
                     />
                   </TableCell>
-                  <TableCell>{assignment.profiles.full_name}</TableCell>
+                  <TableCell>
+                    <TutorNameLink
+                      tutorId={assignment.profiles.id}
+                      name={assignment.profiles.full_name}
+                    />
+                  </TableCell>
                   <TableCell>
                     <SubjectBadge subject={assignment.subjects} className="text-xs" />
                   </TableCell>

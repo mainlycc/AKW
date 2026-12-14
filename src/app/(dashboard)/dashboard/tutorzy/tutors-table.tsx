@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { deleteTutors, setTutorsPublicBookingEnabled } from "./actions"
 import { IconTrash, IconMail, IconSearch, IconX, IconCheck } from "@tabler/icons-react"
 import { ConfirmDialog } from "@/components/confirm-dialog"
+import { TutorNameLink } from "@/components/tutor-name-link"
 import { TableSelectionBar } from "@/components/table-selection-bar"
 import { formatHours } from "@/lib/utils"
 import {
@@ -342,7 +343,9 @@ export function TutorsTable({ tutors, tutorSubjects, defaultTutorRate = null }: 
                       onCheckedChange={() => toggleSelectOne(tutor.id)}
                     />
                   </TableCell>
-                  <TableCell className="font-medium">{tutor.full_name}</TableCell>
+                  <TableCell className="font-medium" onClick={(e) => e.stopPropagation()}>
+                    <TutorNameLink tutorId={tutor.id} name={tutor.full_name} className="font-medium" />
+                  </TableCell>
                   <TableCell>{tutor.email}</TableCell>
                   <TableCell>
                     {tutor.public_booking_enabled === false ? (

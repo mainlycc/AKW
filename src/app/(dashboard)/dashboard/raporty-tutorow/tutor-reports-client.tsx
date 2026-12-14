@@ -9,11 +9,13 @@ import { deleteReports } from "./actions"
 import { IconDownload } from "@tabler/icons-react"
 import { formatHours } from "@/lib/utils"
 import { LABELS } from "@/lib/labels/reports-declarations"
+import { TutorNameLink } from "@/components/tutor-name-link"
 
 interface ReportEntry {
   id: string
   hours: number
   students: {
+    id: string
     first_name: string
     last_name: string
   }
@@ -86,7 +88,11 @@ export function TutorReportsClient({ reports, tutors }: TutorReportsClientProps)
       header: 'Tutor',
       accessorFn: (row) => row.profiles.full_name,
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.profiles.full_name}</span>
+        <TutorNameLink
+          tutorId={row.original.profiles.id}
+          name={row.original.profiles.full_name}
+          className="font-medium"
+        />
       ),
     },
     {

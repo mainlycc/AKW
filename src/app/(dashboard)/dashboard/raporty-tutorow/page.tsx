@@ -20,6 +20,7 @@ interface MonthlyReport {
     id: string
     hours: number
     students: {
+      id: string
       first_name: string
       last_name: string
     }
@@ -81,6 +82,7 @@ export default async function TutorReportsPage() {
         id,
         hours,
         students (
+          id,
           first_name,
           last_name
         )
@@ -171,7 +173,7 @@ export default async function TutorReportsPage() {
         monthly_report_entries: (report.monthly_report_entries || []).map((entry: any) => ({
           id: entry.id,
           hours: Number(entry.hours),
-          students: entry.students || { first_name: '', last_name: '' },
+          students: entry.students || { id: '', first_name: '', last_name: '' },
         })),
       } as MonthlyReport
     })

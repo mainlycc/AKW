@@ -19,6 +19,7 @@ import type { SessionStatus } from "@/lib/types/database.types"
 import { updateSessionStatus } from "./actions"
 import { useRouter } from "next/navigation"
 import { StudentNameLink } from "@/components/student-name-link"
+import { TutorNameLink } from "@/components/tutor-name-link"
 
 interface Session {
   id: string
@@ -480,7 +481,11 @@ export function LessonsCalendar({
                               title={`${time} - ${studentName}${firstLesson ? ' (pierwsza lekcja)' : ''}`}
                             >
                               <span className="font-medium">{time}</span>
-                              <span className="truncate">{studentName}</span>
+                              <StudentNameLink
+                                student={session.students}
+                                className="truncate"
+                                isAdmin={isAdmin}
+                              />
                             </div>
                           )
                         })}
@@ -577,7 +582,10 @@ export function LessonsCalendar({
                         {isAdmin && (
                           <div>
                             <span className="font-medium">Tutor: </span>
-                            {session.profiles.full_name}
+                            <TutorNameLink
+                              tutorId={session.profiles.id}
+                              name={session.profiles.full_name}
+                            />
                           </div>
                         )}
                         <div>

@@ -165,6 +165,8 @@ export function NotificationBell({ initialUnreadCount }: NotificationBellProps) 
         return '/dashboard/sesje'
       case 'support_incident':
         return '/dashboard/kalendarz'
+      case 'student_score_submitted':
+        return '/dashboard/wyniki-uczniow'
       default:
         return '/dashboard/powiadomienia'
     }

@@ -30,6 +30,7 @@ const TutorGroupMessageDialog = dynamic(
   { ssr: false }
 )
 import { IconPlus, IconTrash, IconMail, IconArrowUp, IconArrowDown, IconArrowsSort } from "@tabler/icons-react"
+import { TutorNameLink } from "@/components/tutor-name-link"
 import { Input } from "@/components/ui/input"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { TableSelectionBar } from "@/components/table-selection-bar"
@@ -567,11 +568,19 @@ export function StudentsTable({
                 const activeAssignmentsForTutor = isTutor && tutorId
                   ? assignments.filter(sa => sa.status === 'active' && sa.tutor_id === tutorId)
                   : []
-                const activeTutors = assignments
-                  .filter(sa => sa.status === 'active' && sa.profiles)
-                  .map(sa => sa.profiles?.full_name || '')
-                  .filter(Boolean)
-                  .filter((value, index, self) => self.indexOf(value) === index) // unique
+                const activeTutors = Array.from(
+                  new Map(
+                    assignments
+                      .filter((sa) => sa.status === 'active' && sa.profiles)
+                      .map((sa) => [
+                        sa.profiles?.id || sa.tutor_id,
+                        {
+                          id: sa.profiles?.id || sa.tutor_id,
+                          name: sa.profiles?.full_name || '',
+                        },
+                      ])
+                  ).values()
+                ).filter((tutor) => tutor.id && tutor.name)
                 const { rate, isOverridden } = !isTutor ? formatStudentRate(student) : { rate: null, isOverridden: false }
 
                 return (
@@ -659,10 +668,10 @@ export function StudentsTable({
                     {!isTutor && (
                       <TableCell>
                         {activeTutors.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {activeTutors.map((tutorName, idx) => (
-                              <Badge key={idx} variant="outline" className="text-xs">
-                                {tutorName}
+                          <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+                            {activeTutors.map((tutor) => (
+                              <Badge key={tutor.id} variant="outline" className="text-xs">
+                                <TutorNameLink tutorId={tutor.id} name={tutor.name} className="text-xs" />
                               </Badge>
                             ))}
                           </div>

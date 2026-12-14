@@ -10,6 +10,7 @@ import { addDays, format, parseISO } from '@/lib/date-fns'
 import { pl } from 'date-fns/locale'
 import { createNotification } from '@/lib/actions/notifications'
 import { getDefaultStudentRate } from '@/app/(dashboard)/dashboard/stawki/actions'
+import { getEffectiveStudentRate } from '@/lib/billing/effective-rates'
 import { sendBookingConfirmationEmail, sendTutorBookingNotificationEmail } from '@/lib/email/send'
 
 interface TutorProfile {
@@ -724,6 +725,7 @@ async function syncStudentContactFromBooking(
 ) {
   const email = contactEmail.trim().toLowerCase()
   const phone = contactPhone?.trim() || null
+  const { first_name, last_name } = deriveParentNameFromContact(email, studentLastName)
 
   const { error: studentUpdateError } = await admin
     .from('students')
@@ -738,86 +740,24 @@ async function syncStudentContactFromBooking(
     throw studentUpdateError
   }
 
-  const { data: existingParent, error: fetchParentError } = await admin
-    .from('parents')
-    .select('id, phone')
-    .eq('email', email)
-    .maybeSingle()
+  // Canonical parent + student_parents link (DB helper)
+  const { data: parentId, error: ensureError } = await admin.rpc(
+    'ensure_parent_link_for_student',
+    {
+      p_student_id: studentId,
+      p_email: email,
+      p_phone: phone,
+      p_first_name: first_name,
+      p_last_name: last_name,
+    }
+  )
 
-  if (fetchParentError) {
-    throw fetchParentError
+  if (ensureError) {
+    throw ensureError
   }
 
-  let parentId: string
-
-  if (existingParent) {
-    parentId = existingParent.id
-
-    if (phone && phone !== existingParent.phone) {
-      const { error: parentUpdateError } = await admin
-        .from('parents')
-        .update({
-          phone,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', parentId)
-
-      if (parentUpdateError) {
-        throw parentUpdateError
-      }
-    }
-  } else {
-    const { first_name, last_name } = deriveParentNameFromContact(email, studentLastName)
-
-    const { data: newParent, error: parentInsertError } = await admin
-      .from('parents')
-      .insert({
-        first_name,
-        last_name,
-        email,
-        phone,
-        parent_type: 'other',
-      })
-      .select('id')
-      .single()
-
-    if (parentInsertError || !newParent) {
-      throw parentInsertError ?? new Error('Nie udało się utworzyć rekordu rodzica.')
-    }
-
-    parentId = newParent.id
-  }
-
-  const { data: existingLink, error: fetchLinkError } = await admin
-    .from('student_parents')
-    .select('id')
-    .eq('parent_id', parentId)
-    .eq('student_id', studentId)
-    .maybeSingle()
-
-  if (fetchLinkError) {
-    throw fetchLinkError
-  }
-
-  if (!existingLink) {
-    const { count, error: countError } = await admin
-      .from('student_parents')
-      .select('id', { count: 'exact', head: true })
-      .eq('student_id', studentId)
-
-    if (countError) {
-      throw countError
-    }
-
-    const { error: linkError } = await admin.from('student_parents').insert({
-      parent_id: parentId,
-      student_id: studentId,
-      is_primary: (count || 0) === 0,
-    })
-
-    if (linkError) {
-      throw linkError
-    }
+  if (!parentId) {
+    throw new Error('Nie udało się utworzyć powiązania rodzica z uczniem.')
   }
 }
 
@@ -826,32 +766,9 @@ async function syncStudentContactFromBooking(
  * Price = hourly_rate * (SLOT_DURATION_MINUTES / 60)
  */
 export async function calculateLessonPrice(studentId: string): Promise<number> {
-  const admin = createAdminClient()
-
-  // Get student's hourly rate
-  const { data: student, error: studentError } = await admin
-    .from('students')
-    .select('hourly_rate')
-    .eq('id', studentId)
-    .single()
-
-  if (studentError) {
-    throw studentError
-  }
-
-  // Use student's hourly_rate or get default rate from system_settings
-  let hourlyRate: number
-  if (student?.hourly_rate) {
-    hourlyRate = parseFloat(student.hourly_rate.toString())
-  } else {
-    hourlyRate = await getDefaultStudentRate()
-  }
-
-  // Calculate price: hourly_rate * (duration in hours)
+  const hourlyRate = await getEffectiveStudentRate(studentId)
   const durationInHours = SLOT_DURATION_MINUTES / 60
-  const price = hourlyRate * durationInHours
-
-  return price
+  return hourlyRate * durationInHours
 }
 
 export async function bookPublicSlot(payload: PublicBookingPayload) {

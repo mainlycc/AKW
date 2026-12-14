@@ -24,6 +24,7 @@ import { toast } from "sonner"
 import type { SessionStatus } from "@/lib/types/database.types"
 import { formatHours } from "@/lib/utils"
 import { StudentNameLink } from "@/components/student-name-link"
+import { TutorNameLink } from "@/components/tutor-name-link"
 
 interface Session {
   id: string
@@ -238,7 +239,18 @@ export function SessionsManagement({
                       '-'
                     )}
                   </TableCell>
-                  {isAdmin && <TableCell>{session.profiles?.full_name || '-'}</TableCell>}
+                  {isAdmin && (
+                    <TableCell>
+                      {session.profiles?.id && session.profiles.full_name ? (
+                        <TutorNameLink
+                          tutorId={session.profiles.id}
+                          name={session.profiles.full_name}
+                        />
+                      ) : (
+                        '-'
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell>{session.student_assignments?.subjects?.name || '-'}</TableCell>
                   <TableCell>{session.student_assignments?.subject_levels?.level_name || '-'}</TableCell>
                   <TableCell>

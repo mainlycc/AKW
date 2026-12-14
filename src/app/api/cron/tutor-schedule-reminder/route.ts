@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createNotification } from '@/lib/actions/notifications'
+import { insertNotification } from '@/lib/notifications/create'
 import { sendTutorBiweeklyReminderEmail } from '@/lib/email/send'
 import {
   AVAILABILITY_LABELS,
@@ -91,13 +91,12 @@ export async function GET(request: NextRequest) {
     }
 
     try {
-      await createNotification({
+      await insertNotification({
         userId: tutor.id,
         type: 'availability_reminder',
         title: AVAILABILITY_LABELS.biweeklyReminderTitle,
         message,
         metadata: { source: 'cron', jobKey: JOB_KEY },
-        skipRevalidate: true,
       })
 
       const emailResult = await sendTutorBiweeklyReminderEmail({

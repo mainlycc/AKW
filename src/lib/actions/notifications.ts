@@ -2,12 +2,12 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import {
   getNotifications,
   getNotificationsCount,
   getUnreadCount,
 } from '@/lib/notifications/queries'
+import { insertNotification } from '@/lib/notifications/create'
 
 export type { Notification, NotificationType } from '@/lib/notifications/types'
 import type { NotificationType } from '@/lib/notifications/types'
@@ -27,31 +27,20 @@ export { getNotifications, getNotificationsCount, getUnreadCount }
  * Creates a notification for a user (uses admin client to bypass RLS)
  */
 export async function createNotification(params: CreateNotificationParams): Promise<string> {
-  const admin = createAdminClient()
-
-  const { data, error } = await admin
-    .from('notifications')
-    .insert({
-      user_id: params.userId,
-      type: params.type,
-      title: params.title,
-      message: params.message,
-      metadata: params.metadata || {},
-    })
-    .select('id')
-    .single()
-
-  if (error) {
-    console.error('Error creating notification:', error)
-    throw error
-  }
+  const id = await insertNotification({
+    userId: params.userId,
+    type: params.type,
+    title: params.title,
+    message: params.message,
+    metadata: params.metadata,
+  })
 
   if (!params.skipRevalidate) {
     revalidatePath('/dashboard/powiadomienia')
     revalidatePath('/dashboard', 'layout')
   }
 
-  return data.id
+  return id
 }
 
 /**

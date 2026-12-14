@@ -151,6 +151,8 @@ export function NotificationsList({
         return '/dashboard/sesje'
       case 'support_incident':
         return '/dashboard/kalendarz'
+      case 'student_score_submitted':
+        return '/dashboard/wyniki-uczniow'
       default:
         return '/dashboard/powiadomienia'
     }
@@ -168,10 +170,11 @@ export function NotificationsList({
       report_paid: LABELS.notificationMonthlyReport,
       report_reminder: LABELS.notificationTutorReport,
       declaration_reminder: LABELS.notificationMonthlyPlan,
-      availability_reminder: AVAILABILITY_LABELS.notificationAvailability,
+      availability_reminder: AVAILABILITY_LABELS.biweeklyReminderNotification,
       session_created: 'Sesja',
       session_confirmation_required: 'Sesja',
       support_incident: 'Problem',
+      student_score_submitted: 'Ocena ucznia',
     }
     return labels[type] || 'Powiadomienie'
   }

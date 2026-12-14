@@ -31,6 +31,9 @@ yarn-error.log*
 .env.local.codex-backup-*
 .env.*.backup*
 
+# database logical backups (PII)
+/backups/
+
 # vercel
 .vercel
 

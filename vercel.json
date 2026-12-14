@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/tutor-schedule-reminder",
+      "schedule": "0 8 * * 1"
+    }
+  ]
+}

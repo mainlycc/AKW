@@ -5,7 +5,8 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useTutorialOptional } from '@/components/tutorials/tutorial-provider'
 
 /**
- * Auto-starts onboarding after first login.
+ * Auto-starts onboarding only for first-time users (never finished/skipped,
+ * still on step 0). Closing mid-tour must not reopen the tour on every login.
  * Tutors are sent to /dashboard/profil first (subject + level selection).
  */
 export function OnboardingTrigger() {
@@ -15,12 +16,21 @@ export function OnboardingTrigger() {
   const hasTriggered = useRef(false)
   const redirecting = useRef(false)
 
-  useEffect(() => {
-    if (!tutorial || hasTriggered.current) return
-    if (tutorial.isRunning) return
-    if (tutorial.progress.completed || tutorial.progress.skipped) return
+  const isRunning = tutorial?.isRunning ?? false
+  const role = tutorial?.role
+  const completed = tutorial?.progress.completed ?? false
+  const skipped = tutorial?.progress.skipped ?? false
+  const step = tutorial?.progress.step ?? 0
+  const startTour = tutorial?.startTour
 
-    const isTutor = tutorial.role === 'tutor'
+  useEffect(() => {
+    if (!startTour || hasTriggered.current) return
+    if (isRunning) return
+    if (completed || skipped) return
+    // Już kiedyś otwarty/przerwany — nie wymuszaj przy każdym logowaniu.
+    if (step > 0) return
+
+    const isTutor = role === 'tutor'
 
     if (isTutor) {
       if (pathname === '/dashboard' && !redirecting.current) {
@@ -35,11 +45,11 @@ export function OnboardingTrigger() {
 
     hasTriggered.current = true
     const timer = window.setTimeout(() => {
-      void tutorial.startTour()
+      void startTour()
     }, 250)
 
     return () => window.clearTimeout(timer)
-  }, [pathname, router, tutorial])
+  }, [pathname, router, startTour, isRunning, role, completed, skipped, step])
 
   return null
 }

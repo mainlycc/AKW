@@ -107,6 +107,8 @@ export function TutorialProvider({
   const demoTutorPathRef = React.useRef<string | null>(null)
   const advanceGateCleanupRef = React.useRef<(() => void) | null>(null)
   const suppressDestroyEndRef = React.useRef(false)
+  /** true gdy tour kończy się przez Zakończ / Pomiń / X — nie oznaczaj ponownie w onDestroyed */
+  const closedIntentionallyRef = React.useRef(false)
 
   const clearAdvanceGate = React.useCallback(() => {
     advanceGateCleanupRef.current?.()
@@ -216,6 +218,7 @@ export function TutorialProvider({
                 if (!canAdvanceFromStep(step, window.location.pathname)) return
 
                 if (isLast) {
+                  closedIntentionallyRef.current = true
                   d.destroy()
                   void (async () => {
                     if (!isStandalone) {
@@ -241,10 +244,14 @@ export function TutorialProvider({
                 })()
               },
               onCloseClick: (_el, _s, { driver: d }) => {
+                // X = nie pokazuj automatycznie przy kolejnych logowaniach
+                closedIntentionallyRef.current = true
                 d.destroy()
                 void (async () => {
                   if (!isStandalone) {
-                    await persistStep(index)
+                    await skipOnboarding()
+                    clearLocalStep(userId)
+                    setProgress((prev) => ({ ...prev, skipped: true, step: index }))
                   }
                   endStandaloneTour()
                 })()
@@ -290,6 +297,7 @@ export function TutorialProvider({
                   'text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline mr-auto'
                 skipBtn.textContent = 'Pominij tour'
                 skipBtn.onclick = () => {
+                  closedIntentionallyRef.current = true
                   d.destroy()
                   void (async () => {
                     await skipOnboarding()
@@ -305,6 +313,19 @@ export function TutorialProvider({
         ],
         onDestroyed: () => {
           if (suppressDestroyEndRef.current || isTransitioningRef.current) return
+
+          const wasIntentional = closedIntentionallyRef.current
+          closedIntentionallyRef.current = false
+
+          // ESC / klik w overlay bez X — też nie włączaj touru przy kolejnym logowaniu
+          if (!wasIntentional && !standaloneTourRef.current) {
+            void (async () => {
+              await skipOnboarding()
+              clearLocalStep(userId)
+              setProgress((prev) => ({ ...prev, skipped: true }))
+            })()
+          }
+
           endStandaloneTour()
         },
       })
@@ -384,6 +405,7 @@ export function TutorialProvider({
   )
 
   const skipTour = React.useCallback(async () => {
+    closedIntentionallyRef.current = true
     destroyDriver()
     await skipOnboarding()
     clearLocalStep(userId)

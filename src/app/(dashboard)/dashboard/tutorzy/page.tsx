@@ -28,7 +28,7 @@ export default async function TutorsPage() {
 
   const { data: tutors } = await supabase
     .from('profiles')
-    .select('id, email, full_name, phone, role, hourly_rate, bio, created_at, updated_at')
+    .select('id, email, full_name, phone, role, hourly_rate, bio, messenger_url, public_booking_enabled, created_at, updated_at')
     .eq('role', 'tutor')
     .order('created_at', { ascending: false })
 
